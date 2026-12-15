@@ -4,6 +4,7 @@ import {
   BookOpen,
   GraduationCap,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -34,6 +35,7 @@ import { cn } from '@/lib/utils'
 const NAV_ITEMS = [
   { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true },
   { to: '/courses', label: 'Khóa học', icon: BookOpen, end: false },
+  { to: '/review', label: 'Ôn tập', icon: Layers, end: false },
 ]
 
 export function AppShell() {
