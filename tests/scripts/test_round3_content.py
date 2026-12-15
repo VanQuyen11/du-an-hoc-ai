@@ -159,6 +159,25 @@ def test_length_minimum_depends_on_cited_pages(round3_fixture, count, valid):
         assert any("2000–3500" in error for error in errors)
 
 
+@pytest.mark.parametrize("cited_pages,minimum", [(4, 1500), (12, 3000), (14, 3000), (20, 3000)])
+def test_length_minimum_is_capped(round3_fixture, cited_pages, minimum):
+    lesson, manifest, extracted = round3_fixture
+    page_end = cited_pages + 1
+    lesson["sources"][0]["page_end"] = page_end
+    manifest["lesson_sources"][0]["page_end"] = page_end
+    manifest["documents"][0]["page_count"] = page_end
+    extracted[uid("document")]["chunks"].extend(
+        {"page_number": page, "text": f"Source page {page}."} for page in range(4, page_end + 1)
+    )
+    for count, valid in [(minimum - 1, False), (minimum, True), (3500, True), (3501, False)]:
+        lesson["content_md"] = markdown(target_words=count)
+        errors, report = validate_lesson(*round3_fixture, strict=True, execute=False)
+        assert report["minimum_words"] == minimum
+        assert (not errors) is valid
+        if not valid:
+            assert errors == [f"Prose length {count} outside {minimum}–3500 words"]
+
+
 def test_prose_excludes_code_output_math_and_source_metadata():
     text = "## A title\n\nActual prose. $x + y = z$\n\n$$\na + b = c\n$$\n\n```python\nprint('fake words')\n```\n```text\nfake words\n```\n\nInline `code tokens` excluded.\n\n> [!SOURCE]\n> Nguồn: Tài liệu, tr. 2–3\n"
     assert words(prose_text(text)) == ["actual", "prose", "inline", "excluded"]

@@ -177,7 +177,7 @@ def validate_markdown(lesson, documents, word_counter, execute=True, scratch_roo
             errors.append(f"Section must end with a SOURCE callout: {title}")
     page_keys = {(s["document_id"], p) for s in lesson["sources"] for p in range(s["page_start"], s["page_end"] + 1)}
     count = len(word_counter(prose_text(text)))
-    minimum = max(1500, 250 * len(page_keys))
+    minimum = min(max(1500, 250 * len(page_keys)), 3000)
     if not minimum <= count <= 3500:
         errors.append(f"Prose length {count} outside {minimum}–3500 words")
     worked = 0
