@@ -40,3 +40,8 @@ entrypoint = "./functions/invite-user/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/admin-users/index.ts"
+
+[functions.ai-tutor]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/ai-tutor/index.ts"

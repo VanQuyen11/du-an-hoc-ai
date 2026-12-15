@@ -1,5 +1,6 @@
 import type { AdminInvitation, AdminOverview, AdminUser, CreatedInvitation, SearchResult } from './search-admin'
 import type { GroupFunctions, GroupTables } from './groups'
+import type { AiFunctions, AiTables } from './ai-tutor'
 
 export type UserRole = 'admin' | 'student'
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced'
@@ -211,7 +212,7 @@ export type SubmitQuizAttemptResult = {
 
 export type Database = {
   public: {
-    Tables: GroupTables & {
+    Tables: AiTables & GroupTables & {
       profiles: {
         Row: ProfileRow
         Insert: {
@@ -739,7 +740,7 @@ export type Database = {
       }
     }
     Views: Record<string, never>
-    Functions: GroupFunctions & {
+    Functions: AiFunctions & GroupFunctions & {
       search_all: {
         Args: { q: string; kinds?: string[]; limit_n?: number }
         Returns: SearchResult[]

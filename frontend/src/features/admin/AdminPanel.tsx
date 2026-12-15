@@ -5,6 +5,7 @@ import { UsersTab } from './UsersTab'
 import { LessonsTab } from './LessonsTab'
 import { VideosTab } from './VideosTab'
 import { GroupsTab } from './GroupsTab'
+import { AiTab } from './AiTab'
 
 export default function AdminPanel() {
   return <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
@@ -17,6 +18,7 @@ export default function AdminPanel() {
         <TabsTrigger value="lessons">Bài học</TabsTrigger>
         <TabsTrigger value="videos">Video</TabsTrigger>
         <TabsTrigger value="groups">Nhóm</TabsTrigger>
+        <TabsTrigger value="ai">AI</TabsTrigger>
       </TabsList></div>
       <TabsContent value="overview"><OverviewTab /></TabsContent>
       <TabsContent value="invitations"><InvitationsTab /></TabsContent>
@@ -24,6 +26,7 @@ export default function AdminPanel() {
       <TabsContent value="lessons"><LessonsTab /></TabsContent>
       <TabsContent value="videos"><VideosTab /></TabsContent>
       <TabsContent value="groups"><GroupsTab /></TabsContent>
+      <TabsContent value="ai"><AiTab /></TabsContent>
     </Tabs>
   </div>
 }

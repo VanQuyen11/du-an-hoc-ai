@@ -1,5 +1,7 @@
 # Cơ sở dữ liệu và phân quyền
 
+Trạng thái bàn giao vòng 7: migrations 0001–0005 đã được áp dụng theo thông tin của chủ dự án; 0006 đang chuẩn bị áp dụng. Migration 0007 bên dưới mới được viết trong worktree, chưa áp dụng vào database thật. Các ghi chú trạng thái ở các vòng cũ được giữ làm lịch sử.
+
 Trạng thái vòng 2: đã viết migration 0004, RPC quiz/SM-2, kiểm tra SQL, pilot nội dung 30 bài và sync mặc định dry-run. **Chưa áp dụng migration**, chưa tạo Supabase project, chưa liên hệ dịch vụ cloud. Máy chưa có Supabase CLI, PostgreSQL/psql hoặc Deno; không có credentials. Bộ SQL chưa được thực thi nên không khẳng định RLS/RPC đã qua kiểm tra tích hợp database. Python chạy bằng `.venv/Scripts/python.exe`; bộ scripts và 14 kiểm tra Node handler đã chạy thành công; kết quả kiểm tra mới nhất ghi trong báo cáo bàn giao.
 
 ## Cấu trúc theo hợp đồng chung
@@ -179,3 +181,51 @@ RLS của notes và learning_progress không thay đổi. Việc chia sẻ ghi c
 Frontend có /groups, /groups/:groupId, panel Thảo luận theo bài học/nhóm và tab Nhóm trong quản trị. Nội dung thảo luận/bình luận/ghi chú chia sẻ dùng LessonMarkdown hiện có, không bật raw HTML. `search_all` được giữ nguyên: chưa thêm group threads/comments vì cần mở rộng hợp đồng kind và điều hướng tìm kiếm ngoài phạm vi các file được sở hữu trong vòng này; mọi bảo đảm và cấu hình search_path của migration 0005 được giữ nguyên.
 
 `supabase/tests/round6.sql` chạy riêng sau migrations 0001–0006 bằng `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/round6.sql`, dùng BEGIN/ROLLBACK. Bộ kiểm tra gồm isolation non-member/member, ghi chú chưa chia sẻ, thu hồi chia sẻ/opt-in, quyền cột hash, mã sai/rotate/revoke/expire, trả lời một cấp, quyền chọn đáp án, chủ nhóm không được rời, mất quyền sau khi bị xóa, kiểm duyệt admin và tài khoản bị khóa. Chưa chạy SQL trong môi trường này: thiếu psql/Supabase CLI và Docker daemon không chạy. Không áp dụng migration vào database thật trong phiên này.
+
+## Gia sư AI (migration 0007)
+
+Nguồn tri thức duy nhất là nội dung bài học đã biên soạn trong `lessons.content_md`. `lesson_sources` và `documents` chỉ cung cấp tên tài liệu, định danh và khoảng trang. Không đọc, gửi hoặc lưu văn bản tài liệu gốc; không sử dụng Storage, File Search hay upload file vào Gemini. Câu hỏi và trích đoạn bài học được gửi đến Google Gemini, có thông báo hiển thị trong tab “Gia sư AI”. Dữ liệu quiz tùy chọn chỉ lấy điểm và tên quiz của chính caller trong bài đang mở, qua JWT caller và RLS; không gửi câu trả lời hay dữ liệu người khác.
+
+| Bảng | Khóa, nội dung và quyền |
+| --- | --- |
+| lesson_chunks | UUIDv5 id, lesson_id → lessons CASCADE, unique(lesson_id, position), heading, text là trích đoạn bài học, search_vector generated từ search_fold(heading + text), embedding extensions.vector(768). GIN full-text, HNSW cosine và index lesson/position. Chỉ authenticated hoạt động đọc; ghi qua service role. Khi content_md đổi, trigger xóa chunk cũ để chờ lập lại chỉ mục. |
+| ai_settings | Một hàng id=true. enabled=true, user_daily_limit=20, global_daily_limit=300, max_concurrent=1, max_input_chars=2000, max_output_tokens=1024. Không cấp quyền bảng cho authenticated; chỉ admin hoạt động đọc/sửa qua RPC. Giới hạn cứng tương ứng 1000, 10000, 5, 2000, 1024; token tối thiểu 64. |
+| ai_usage | PK(user_id, day), questions, input_tokens, output_tokens; ngày UTC. Caller hoạt động chỉ đọc hàng mình, kể cả admin; không ghi trực tiếp. RPC quản trị trả tổng, không công khai hàng cá nhân. |
+| ai_requests | Lease nội bộ service role: id, user_id, lesson_id, day, question, mode, expires_at sau 3 phút. Không cấp quyền authenticated/anon. Xóa khi hoàn tất; lease quá hạn được dọn ở lần giữ chỗ tiếp theo. |
+| ai_messages | id, user_id, lesson_id, role user/assistant, mode, content, citations JSON, created_at. Owner hoạt động đọc/xóa; không được tạo/sửa câu trả lời. Admin cũng không đọc lịch sử của người khác. Index user/lesson/thời điểm. |
+
+Mọi bảng mới bật RLS, thu hồi quyền mặc định và có policy RESTRICTIVE `active_account`. Quyền đọc chunks liệt kê cột rõ ràng. Các RPC SECURITY DEFINER đều có `set search_path = ''` và quyền EXECUTE tường minh; không lấy user_id do trình duyệt tự nhận để xác định caller.
+
+| RPC | Hợp đồng |
+| --- | --- |
+| retrieve_lesson_chunks(p_lesson_id, p_query, p_embedding, p_limit=6) | SECURITY INVOKER; anon hoặc tài khoản khóa trả tập rỗng. Full-text plainto_tsquery(simple, search_fold(query)) và cosine lấy tối đa 30 ứng viên mỗi loại/mỗi phạm vi; RRF = tổng 1/(60+rank). Ưu tiên bài đang mở, các bài khác cùng module, rồi các module khác cùng khóa; không vượt khóa học. Trả chunk, tên bài/module, route slugs, metadata nguồn và score; limit chặn ở 12. |
+| replace_lesson_chunks(p_lesson_id, p_content_md, p_chunks) | Chỉ service role. Khóa bài, so sánh nguyên văn content_md với nội dung đã đồng bộ, xác minh từng text là substring của bài, position liên tiếp. Advisory lock theo lesson; UPSERT và DELETE chunk thừa trong cùng transaction. Lỗi giữ nguyên chunk cũ, không sửa/xóa chunk bài khác. |
+| ai_quota() | Caller hoạt động nhận remaining, daily_limit, max_input_chars, enabled; không lộ quota hay hoạt động người khác. |
+| begin_ai_request(p_user_id, p_lesson_id, p_question, p_mode) | Chỉ service role, sau khi Edge xác minh caller. Khóa hàng settings để tuần tự hóa kiểm tra tổng toàn hệ thống, kiểm tra profile, bài/input/mode, lease và quota. Giữ chỗ + tăng ai_usage trong cùng transaction. |
+| finish_ai_request(p_request_id, p_answer, p_citations, p_input_tokens, p_output_tokens) | Chỉ service role. Xóa lease một lần, cộng token nếu biết, ghi cặp user/assistant nguyên tử khi có answer, lease còn hạn và profile còn hoạt động. Gọi lại không nhân đôi lịch sử hoặc token. Lỗi Gemini chỉ giải phóng lease. |
+| admin_ai_overview() | Admin hoạt động nhận settings, tổng lượt/token hôm nay và 7 ngày UTC gần nhất. |
+| admin_update_ai_settings(p_settings) | Admin hoạt động cập nhật đủ sáu trường cấu hình; CHECK/NOT NULL chặn giá trị ngoài giới hạn. |
+
+Quota tính mỗi yêu cầu đã được giữ chỗ, kể cả lỗi nhà cung cấp; không hoàn lượt tự động để tránh việc thử lại vượt giới hạn. Lease đồng thời tính xuyên ngày, tự hết hạn nếu Edge dừng đột ngột. Token chỉ cộng khi Gemini trả usageMetadata; không suy đoán số liệu thiếu. Bộ SQL một kết nối không thay thế kiểm thử race với hai kết nối thật.
+
+`scripts/build_search_index.py` chỉ đọc `data/processed/content/module-*/*.json`, lấy id và content_md. Tách H2/H3 ngoài code fence, gộp đoạn ngắn khi vừa, chia cân bằng tối đa 600 từ; đề mục hoặc phần cuối ngắn có thể dưới 300 từ. UUIDv5 theo lesson/position. Mặc định dry-run hoàn toàn offline, không ghi cache; `--apply` mới gọi embedding và RPC thay thế từng bài sau khi có đủ vector. Dùng `.env` cục bộ qua cùng loader với backup, môi trường ghi đè `.env`: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY. Không đưa các khóa vào log hoặc frontend.
+
+Embedding cố định `gemini-embedding-001`, outputDimensionality=768, RETRIEVAL_DOCUMENT khi lập chỉ mục, RETRIEVAL_QUERY cho câu hỏi. Cache `data/search_index/cache/<SHA-256>.json` chứa vector, khóa hash bao gồm model/task/dimensions/heading/text. Cache hợp lệ không gọi mạng. Vector được kiểm tra kích thước, giá trị hữu hạn/khác zero và chuẩn hóa trước lưu cache. Tốc độ tối đa khoảng 10 yêu cầu/phút; retry 429/5xx và lỗi mạng tối đa 5 lần, backoff 5/10/20/40 giây hoặc Retry-After tối đa 120 giây. Hạn mức thực tế còn phụ thuộc project Google. Mỗi lần thay bài là một RPC nguyên tử, giới hạn payload theo batch_rows hiện có (100 chunk/512 KiB); bài vượt giới hạn dừng và giữ chỉ mục cũ. Không xóa nội dung của bài không có bản biên soạn hoặc bản rỗng. Worktree hiện không có thư mục dữ liệu thật nên chưa chạy lập chỉ mục thực tế.
+
+`ai-tutor` đăng ký verify_jwt=false vì tự kiểm tra Bearer qua `/auth/v1/user`, sau đó kiểm tra profile hoạt động bằng service role. POST JSON tối đa 16 KiB: lesson_id UUID, question ≤2000 ký tự, mode explain/socratic/practice/exam/revision, include_weak_areas boolean tùy chọn. Không chấp nhận trường context/user_id tùy ý. CORS POST/OPTIONS, Cache-Control no-store; timeout tổng xử lý HTTP 110 giây, mỗi REST 15 giây, mỗi Gemini 45 giây, giải phóng lease tối đa thêm 15 giây. GEMINI_API_KEY chỉ lấy từ function secrets qua environment, gửi header x-goog-api-key, không ghi log. Chỉ dùng hai model sinh được cấu hình cố định bên dưới với cùng key; không thay đổi cấu hình thanh toán.
+
+Context JSON giới hạn 14.000 ký tự, tối đa 6 chunk, mỗi chunk tối đa 5.000 ký tự và 4 metadata nguồn. System instruction cố định theo mode, coi mọi text/metadata truy xuất là dữ liệu không đáng tin cậy; không nội suy chunk vào system instruction. Gemini `gemini-3.5-flash` trả structured JSON, thinkingBudget=0, maxOutputTokens theo settings và không vượt 1024. Chỉ khi HTTP 503/quá tải mới chờ 500 ms và thử lại Flash một lần; nếu lần thử lại vẫn 503 thì gọi `gemini-3.5-flash-lite` đúng một lần, bỏ hoàn toàn thinkingConfig. Cả hai dùng cùng key free tier; 400/429, lỗi mạng và các lỗi khác không kích hoạt retry/fallback, 429 vẫn trả quota_exceeded. Các model id tập trung trong constants của Edge Function. Câu trả lời có “Theo tài liệu” và “Kiến thức bổ sung”; Socratic chỉ gợi mở, không đáp án cuối cùng. Không có chunk thì server bắt buộc thông báo chưa đủ tài liệu. ID trích dẫn được server cấp từ rows đã truy xuất; chỉ ID được model sử dụng và khớp allowlist mới trả về/lưu. Tên tài liệu, trang và route lấy từ rows, không tin metadata model tạo. Link/HTML và marker trích dẫn ngoài allowlist được loại khỏi câu trả lời; Markdown hiển thị bằng LessonMarkdown hiện có.
+
+| Kết quả | HTTP / error |
+| --- | --- |
+| Thành công | 200: content, citations, remaining; lịch sử được lưu trước khi trả thành công |
+| Input không hợp lệ/vượt cấu hình | 400: invalid_request |
+| Thiếu/sai JWT | 401: unauthorized |
+| Profile thiếu/bị khóa | 403: forbidden |
+| Quota cá nhân/toàn hệ thống hoặc Gemini 429 | 429: quota_exceeded |
+| Đang có đủ lease đồng thời | 429: concurrency_exceeded |
+| AI tắt, thiếu secret, timeout, lỗi provider hoặc kết quả sai cấu trúc | 503: ai_unavailable |
+
+Frontend giữ lịch sử theo user/bài, hiển thị quota, trạng thái chờ/lỗi, chip trích dẫn dẫn tới bài kèm tên tài liệu/trang, xóa lịch sử bài hiện tại và lưu câu trả lời thành flashcard cá nhân qua service hiện có. Page chỉ đổi import công cụ sang component trong features/ai-tutor để giữ đúng phạm vi sở hữu file. Tab “AI” trong quản trị hiển thị thống kê tổng và sửa cấu hình qua hai RPC admin; mọi quyền vẫn được kiểm tra trên server.
+
+Kiểm tra SQL: sau migrations 0001–0007, chạy `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/round7.sql` (BEGIN/ROLLBACK). Bộ kiểm tra isolation history/usage, owner xóa history, cấm giả usage/assistant, quyền settings/admin/service RPC, active/locked/anon retrieval, quota/concurrency/idempotency/token, từ chối nội dung chưa đồng bộ và vô hiệu chunk cũ khi sửa bài. Chưa thực thi SQL trong worktree vì không có PostgreSQL/psql/Supabase CLI/Deno. Các kiểm tra HTTP dùng mock, không gọi Gemini thật hoặc database thật.
