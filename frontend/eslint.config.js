@@ -30,6 +30,7 @@ export default tseslint.config(
       'src/components/ui/**/*.{ts,tsx}',
       'src/hooks/**/*.{ts,tsx}',
       'src/features/auth/AuthContext.tsx',
+      'src/features/learning/FocusModeContext.tsx',
     ],
     rules: {
       'react-refresh/only-export-components': 'off',
