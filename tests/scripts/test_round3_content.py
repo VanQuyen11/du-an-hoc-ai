@@ -192,7 +192,7 @@ def test_self_check_answer_structure_and_details_rejection(round3_fixture):
     assert any("details" in error for error in failures(round3_fixture))
 
 
-@pytest.mark.parametrize("change", ["missing", "intervening_prose", "wrong_tag", "python_tag"])
+@pytest.mark.parametrize("change", ["missing", "intervening_prose", "wrong_tag", "missing_output"])
 def test_python_requires_immediately_following_text_block(round3_fixture, change):
     lesson = round3_fixture[0]
     text = lesson["content_md"]
@@ -203,9 +203,35 @@ def test_python_requires_immediately_following_text_block(round3_fixture, change
     elif change == "wrong_tag":
         text = text.replace("```text", "```plaintext")
     else:
-        text = text.replace("```python", "```Python")
+        text = text.replace("```text\n3\n```", "")
     lesson["content_md"] = text
     assert any("Python" in error or "python" in error for error in failures(round3_fixture))
+
+
+@pytest.mark.parametrize("language", ["py", "bash", "dockerfile", "yaml", "json", "toml", "javascript", "Python", "python3", ""])
+def test_illustrative_fences_need_no_output_and_are_not_executed(round3_fixture, workspace, language):
+    lesson, manifest, extracted = round3_fixture
+    lesson["content_md"] = lesson["content_md"].replace(
+        "print(3)\n```\n```text\n3\n```",
+        f"print(3)\n```\n```text\n3\n```\n\n```{language}\nraise RuntimeError('illustrative only')\n```",
+    )
+    errors, report = validate_lesson(lesson, manifest, extracted, strict=True, scratch_root=workspace)
+    assert errors == []
+    assert report["python_examples"] == 1
+
+
+@pytest.mark.parametrize("omit_practice", [False, True])
+def test_lessons_require_executed_python_even_with_illustrations(round3_fixture, omit_practice):
+    lesson = round3_fixture[0]
+    sections = template()
+    if omit_practice:
+        sections.pop("Thực hành với Python")
+        lesson["omitted_sections"] = [{"title": "Thực hành với Python", "reason": "The source only describes deployment configuration.",
+                                       "source": deepcopy(lesson["sources"][0])}]
+    else:
+        sections["Thực hành với Python"] = "```py\nprint(3)\n```\n\n" + SOURCE
+    lesson["content_md"] = markdown(sections)
+    assert "At least one Python example is required" in failures(round3_fixture)
 
 
 @pytest.mark.parametrize("count,valid", [(7, False), (8, True), (12, True), (13, False)])
@@ -292,6 +318,71 @@ def test_examples_do_not_inherit_secrets_and_use_agg(workspace, monkeypatch):
 
 def test_examples_reject_unsupported_direct_imports(workspace):
     assert "unsupported library" in run_python_example("import requests", "", scratch_root=workspace)
+
+
+LIBRARY_EXAMPLES = {
+    "torch": ("import torch\ntorch.manual_seed(0)\nprint((torch.randint(0, 10, (3,)) * 2).tolist())\nprint(torch.version.cuda)", "[8, 18, 6]\nNone\n"),
+    "fastapi": ('''from fastapi import FastAPI
+from fastapi.testclient import TestClient
+app = FastAPI()
+@app.get("/answer")
+def answer():
+    return {"answer": 42}
+with TestClient(app) as client:
+    response = client.get("/answer")
+    print(response.status_code, response.json()["answer"])
+''', "200 42\n"),
+    "pydantic": ('''from pydantic import BaseModel, Field, ValidationError
+class Item(BaseModel):
+    quantity: int = Field(gt=0)
+print(Item.model_validate({"quantity": "3"}).quantity)
+try:
+    Item(quantity=-1)
+except ValidationError as exc:
+    print(exc.errors()[0]["type"])
+''', "3\ngreater_than\n"),
+    "langchain_core": ('''from langchain_core.language_models.fake import FakeListLLM
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import PromptTemplate
+chain = PromptTemplate.from_template("Say {word}") | FakeListLLM(responses=["offline answer"]) | StrOutputParser()
+print(chain.invoke({"word": "hello"}))
+''', "offline answer\n"),
+}
+
+
+def test_torch_example(workspace):
+    assert run_python_example(*LIBRARY_EXAMPLES["torch"], scratch_root=workspace) is None
+
+
+def test_fastapi_testclient_example(workspace):
+    assert run_python_example(*LIBRARY_EXAMPLES["fastapi"], scratch_root=workspace) is None
+
+
+@pytest.mark.parametrize("code", [
+    "import socket\nsocket.socket()",
+    "import socket\nsocket.socketpair()",
+    "import asyncio\nimport socket\nasync def outbound():\n    socket.socket()\nasyncio.run(outbound())",
+    "import httpx\nhttpx.get('http://127.0.0.1:9', trust_env=False)",
+    "import subprocess\nimport sys\nsubprocess.run([sys.executable, '-c', 'print(1)'])",
+])
+def test_testclient_does_not_enable_network_or_child_processes(workspace, code):
+    example = LIBRARY_EXAMPLES["fastapi"][0] + "\n" + code
+    assert "Network and child processes are disabled" in run_python_example(example, "", scratch_root=workspace)
+
+
+def test_testclient_does_not_enable_external_writes(workspace):
+    target = workspace / "outside.txt"
+    example = LIBRARY_EXAMPLES["fastapi"][0] + f"\nfrom pathlib import Path\nPath({str(target)!r}).write_text('blocked')"
+    assert "temporary directory" in run_python_example(example, "", scratch_root=workspace)
+    assert not target.exists()
+
+
+def test_pydantic_example(workspace):
+    assert run_python_example(*LIBRARY_EXAMPLES["pydantic"], scratch_root=workspace) is None
+
+
+def test_langchain_core_fake_chain_example(workspace):
+    assert run_python_example(*LIBRARY_EXAMPLES["langchain_core"], scratch_root=workspace) is None
 
 
 def test_markdown_validation_actually_executes_python(round3_fixture, workspace):

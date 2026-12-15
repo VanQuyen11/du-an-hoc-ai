@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 
 
@@ -76,7 +77,9 @@ def run_python_example(code, expected, timeout=10, scratch_root=None):
         tree = ast.parse(code)
     except SyntaxError as exc:
         return f"Python syntax error: {exc.msg}"
-    allowed = sys.stdlib_module_names | {"numpy", "pandas", "sklearn", "matplotlib"}
+    allowed = sys.stdlib_module_names | {
+        "numpy", "pandas", "sklearn", "matplotlib", "torch", "fastapi", "httpx", "pydantic", "langchain_core",
+    }
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
@@ -112,7 +115,14 @@ def run_python_example(code, expected, timeout=10, scratch_root=None):
         return f"Python example could not run: {exc}"
     finally:
         if directory.parent == base and directory.is_relative_to(base):
-            shutil.rmtree(directory)
+            for attempt in range(5):
+                try:
+                    shutil.rmtree(directory)
+                    break
+                except PermissionError as exc:
+                    if getattr(exc, "winerror", None) != 32 or attempt == 4:
+                        raise
+                    time.sleep(0.05)
 
 
 def markdown_sections(text):
@@ -191,7 +201,7 @@ def validate_markdown(lesson, documents, word_counter, execute=True, scratch_roo
         if not re.fullmatch(r"\s*> \[!TIP\]\n> Đáp án\n(?:>[^\n]*(?:\n|$))+\s*", answer) or not re.search(r"(?m)^>\s+\S", answer.split("Đáp án", 1)[-1]):
             errors.append("Each self-check needs a TIP callout headed Đáp án followed by its answer")
     python_blocks = [b for b in blocks if b["language"] == "python"]
-    if "Thực hành với Python" not in omitted and not python_blocks:
+    if not python_blocks:
         errors.append("At least one Python example is required")
     practice_original = next((m for m in re.finditer(r"(?m)^## Thực hành với Python\r?$", visible)), None)
     if "Thực hành với Python" not in omitted and practice_original:
@@ -200,8 +210,6 @@ def validate_markdown(lesson, documents, word_counter, execute=True, scratch_roo
         if not any(practice_original.end() <= b["start"] < practice_end for b in python_blocks):
             errors.append("Thực hành với Python must contain a Python example")
     for index, block in enumerate(blocks):
-        if block["language"].casefold().startswith("python") and block["language"] != "python":
-            errors.append("Python fences must use the exact python language tag")
         if block["language"] != "python":
             continue
         following = blocks[index + 1] if index + 1 < len(blocks) else None

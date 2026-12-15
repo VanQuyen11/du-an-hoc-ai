@@ -1,3 +1,4 @@
+import asyncio
 import os
 from pathlib import Path
 import sys
@@ -14,6 +15,9 @@ def main():
     runtime_roots = [root, Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve()]
     if "WINDIR" in os.environ:
         runtime_roots.append((Path(os.environ["WINDIR"]) / "Fonts").resolve())
+    wakeup_codes = {asyncio.selector_events.BaseSelectorEventLoop._make_self_pipe.__code__}
+    if sys.platform == "win32":
+        wakeup_codes.add(asyncio.proactor_events.BaseProactorEventLoop._make_self_pipe.__code__)
 
     def local_path(value):
         if isinstance(value, int):
@@ -27,7 +31,16 @@ def main():
         return any(path.is_relative_to(allowed) for allowed in runtime_roots)
 
     def guard(event, arguments):
-        if event.startswith("socket.") or event in {"subprocess.Popen", "os.system", "os.fork", "pty.spawn"} or event.startswith(("os.exec", "os.spawn")):
+        if event.startswith("socket."):
+            frame = sys._getframe(1)
+            while frame is not None and frame.f_code not in wakeup_codes:
+                frame = frame.f_back
+            internal = event == "socket.__new__" or (
+                event in {"socket.bind", "socket.connect"} and arguments[1][0] in {"127.0.0.1", "::1"}
+            )
+            if frame is None or not internal:
+                raise PermissionError("Network and child processes are disabled in lesson examples")
+        if event in {"subprocess.Popen", "os.system", "os.fork", "pty.spawn"} or event.startswith(("os.exec", "os.spawn")):
             raise PermissionError("Network and child processes are disabled in lesson examples")
         if event == "open":
             path, mode, flags = arguments
