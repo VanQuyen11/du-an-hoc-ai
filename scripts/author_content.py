@@ -6,7 +6,8 @@ from pathlib import Path
 import sys
 import uuid
 
-from validate_content import ROOT, empty_fields, read_json, validate_pilot, words
+from content_markdown import prose_text
+from validate_content import ROOT, content_ids, empty_fields, read_json, select_module_lessons, validate_lesson, words
 
 
 NAMESPACE = uuid.UUID("ff37a493-6531-4885-8396-122e1b0ccca2")
@@ -16,102 +17,138 @@ def stable_id(value):
     return str(uuid.uuid5(NAMESPACE, value))
 
 
-def author(root, draft_path):
+def write_json(path, value):
+    text = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(path)
+
+
+def package_lesson(original, draft, sources):
+    lesson = {k: original[k] for k in ("id", "module_id", "slug", "title", "position")}
+    lesson.update({k: draft[k] for k in ("summary", "objectives", "prerequisites", "difficulty", "key_takeaways", "content_md")})
+    lesson.update(content_version=3, sources=sources, omitted_sections=draft.get("omitted_sections", []))
+    lesson["estimated_minutes"] = max(1, math.ceil(len(words(prose_text(lesson["content_md"]))) / 180))
+    quiz_id = stable_id(f"quiz:{lesson['id']}:practice")
+    quiz = {"id": quiz_id, "title": draft["quiz"].get("title", "Tự kiểm tra: " + lesson["title"]), "kind": "practice", "questions": []}
+    for position, question in enumerate(draft["quiz"]["questions"], 1):
+        question_id = stable_id(f"question:{quiz_id}:{position}")
+        row = {k: question[k] for k in ("type", "prompt", "explanation", "source")}
+        row.update(id=question_id, difficulty=question.get("difficulty", lesson["difficulty"]), scenario=question.get("scenario", False))
+        row["options"] = [{"id": stable_id(f"option:{question_id}:{index}"), "label": option["label"], "is_correct": option["is_correct"]}
+                          for index, option in enumerate(question["options"], 1)]
+        quiz["questions"].append(row)
+    lesson["quiz"] = quiz
+    lesson["flashcards"] = [{"id": stable_id(f"flashcard:{lesson['id']}:{position}"), **{k: card[k] for k in ("front", "back", "source")}}
+                            for position, card in enumerate(draft["flashcards"], 1)]
+    lesson["empty_fields"] = empty_fields(lesson)
+    return lesson
+
+
+def update_coverage(root, manifest, reports):
+    index_path = root / "data/processed/content/round3-validation-index.json"
+    index = read_json(index_path) if index_path.exists() else {}
+    for lesson, report in reports:
+        index[lesson["id"]] = {**report, "content_sha256": hashlib.sha256(lesson["content_md"].encode()).hexdigest()}
+    write_json(index_path, index)
+    lines = ["# Độ bao phủ nội dung — vòng 3", "",
+             "Bản thảo và bài học chỉ lưu dưới data/ bị Git bỏ qua; không upload tài liệu hoặc commit nội dung sinh. scripts/author_content.py đóng gói bản thảo đã biên tập, đọc lại trang nguồn, giữ UUID ổn định và chỉ ghi các bài được chọn.", "",
+             "CLI: --module N chọn module theo position trong courses.json; --lessons slug,slug chọn tập con. Không truyền --lessons khi author thì chỉ đóng gói các position có trong bản thảo. Validator CLI áp dụng vòng 3 cho mọi bài được chọn; validate_pilot được giữ làm adapter tương thích cho sync, nhận diện vòng 2/vòng 3 theo content_version, không thay hành vi dry-run.", "",
+             "Đếm từ bằng token Unicode trong phần văn xuôi, bỏ toàn bộ code/output, inline code, công thức inline/display, tiêu đề và callout SOURCE. Ngưỡng mỗi bài là max(1500, 250 × số trang được dẫn duy nhất), tối đa 3500. Thời gian đọc = max(1, ceil(từ văn xuôi / 180)) phút, chưa gồm thời gian tự làm bài hoặc chạy code.", "",
+             "Ví dụ số được phân biệt rõ với số liệu quan sát; citation xác nhận khái niệm/công thức và các ví dụ của nguồn, không biến số minh họa thành dữ liệu kinh doanh thật. Kiến thức mở rộng không có trong trang nguồn đặt dưới Giải thích bổ sung (AI). Không sao chép đoạn nguồn; kiểm tra chuỗi trùng gồm cả nội dung, quiz và thẻ, ngưỡng 40 từ liên tiếp.", "",
+             "Bộ đếm ví dụ tính tay yêu cầu H3 Ví dụ N có số, ít nhất hai dấu bằng và phép tính; kiểm tra cấu trúc không thay thế rà soát đúng sai phép tính. Mỗi Python block được chạy độc lập dưới 10 giây bằng interpreter của validator, cwd tạm mới, Agg, stdout đối chiếu text ngay sau block. Guard Python chặn socket/tiến trình con và ghi ra ngoài cwd; đây là ràng buộc cho ví dụ được biên tập tin cậy, không phải sandbox OS để chạy mã thù địch. Chỉ dùng thư viện chuẩn và bốn thư viện khoa học đã khai báo trực tiếp; phụ thuộc bắc cầu do thư viện nạp vẫn cần cho runtime.", "",
+             "Chỉ được bỏ mục khi có omitted_sections nêu đúng tiêu đề, lý do nguồn không hỗ trợ và citation. Validator kiểm tra bằng chứng vị trí/lý do có mặt; người biên tập vẫn chịu trách nhiệm phán đoán nội dung nguồn. Ba mẫu mới không bỏ mục nào. Bài vòng 2 giữ nguyên và chưa đạt chuẩn chiều sâu vòng 3.", "",
+             "| Module | Bài | Phiên bản | Từ văn xuôi | Ví dụ tính tay | Python | Quiz | Tình huống | Thẻ | Chuỗi trùng | Trường trống | Trạng thái |",
+             "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |"]
+    modules = {m["id"]: m for m in manifest["modules"]}
+    for original in sorted(manifest["lessons"], key=lambda l: (modules[l["module_id"]]["position"], l["position"])):
+        number = modules[original["module_id"]]["position"]
+        path = root / "data/processed/content" / f"module-{number:02d}" / (original["slug"] + ".json")
+        if not path.exists():
+            continue
+        lesson = read_json(path)
+        report = index.get(lesson["id"], {})
+        current = report.get("content_sha256") == hashlib.sha256(lesson["content_md"].encode()).hexdigest()
+        version = lesson.get("content_version", 2)
+        counts = [str(report.get(k, "—")) if current else "—" for k in ("worked_examples", "python_examples", "longest_copy")]
+        status = "Đã kiểm tra vòng 3" if version == 3 and current else "Chờ biên tập vòng 3"
+        lines.append(f"| {number} | {lesson['slug']} | {version} | {len(words(prose_text(lesson['content_md'])))} | {counts[0]} | {counts[1]} | {len(lesson['quiz']['questions'])} | {sum(q.get('scenario', False) for q in lesson['quiz']['questions'])} | {len(lesson['flashcards'])} | {counts[2]} | {', '.join(lesson['empty_fields']) or 'Không'} | {status} |")
+    (root / "docs").mkdir(exist_ok=True)
+    (root / "docs/CONTENT_COVERAGE.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def author(root, draft_path, module_number=1, lesson_slugs=None):
+    root, draft_path = Path(root).resolve(), Path(draft_path).resolve()
+    if not draft_path.is_relative_to(root / "data"):
+        raise ValueError("Authored teaching drafts must remain under data/")
     manifest = read_json(root / "data/processed/courses.json")
     drafts = read_json(draft_path)
-    module = next(m for m in manifest["modules"] if m["position"] == 1)
-    lessons = sorted((l for l in manifest["lessons"] if l["module_id"] == module["id"]), key=lambda l: l["position"])
-    if len(lessons) != 30 or {d["position"] for d in drafts} != set(range(1, 31)) or len(drafts) != 30:
-        raise ValueError("Require exactly 30 reviewed drafts")
-    documents = {d["id"]: d for d in manifest["documents"]}
-    drafts = {d["position"]: d for d in drafts}
-    provenance = []
-    for original in lessons:
-        draft = drafts[original["position"]]
+    _, module_lessons = select_module_lessons(manifest, module_number)
+    indexed = {draft["position"]: draft for draft in drafts}
+    if len(indexed) != len(drafts) or set(indexed) - {l["position"] for l in module_lessons}:
+        raise ValueError("Draft positions must be unique and belong to the selected module")
+    if lesson_slugs is None:
+        lesson_slugs = [l["slug"] for l in module_lessons if l["position"] in indexed]
+    _, selected = select_module_lessons(manifest, module_number, lesson_slugs)
+    extracted, prepared, provenance, identifiers = {}, [], [], set()
+    selected_ids = {l["id"] for l in selected}
+    for existing in (root / "data/processed/content").glob("module-*/*.json"):
+        lesson = read_json(existing)
+        if lesson["id"] not in selected_ids:
+            identifiers.update(content_ids(lesson))
+    for original in selected:
+        if original["position"] not in indexed:
+            raise ValueError(f"Missing reviewed draft for {original['slug']}")
+        draft = indexed[original["position"]]
         sources = [{k: s[k] for k in ("document_id", "page_start", "page_end")}
                    for s in manifest["lesson_sources"] if s["lesson_id"] == original["id"]]
-        if len(sources) != 1:
-            raise ValueError("Pilot drafts require one document per lesson")
-        source = sources[0]
-        extracted = read_json(root / "data/extracted" / (source["document_id"] + ".json"))
-        pages = {c["page_number"]: c["text"] for c in extracted["chunks"]}
-        source_text = "\n".join(pages[p] for p in range(source["page_start"], source["page_end"] + 1))
-        if len(words(source_text)) < 50 and draft["units"]:
-            raise ValueError("Source too thin; leave unsupported fields empty")
-        lesson = {k: original[k] for k in ("id", "module_id", "slug", "title", "position")}
-        lesson.update({k: draft[k] for k in ("summary", "objectives", "difficulty")})
-        lesson["prerequisites"] = [lessons[p - 1]["slug"] for p in draft["prerequisites"]]
-        lesson["sources"] = sources
-        lesson["key_takeaways"] = draft["key_takeaways"]
-        quiz_id = stable_id(f"quiz:{lesson['id']}:practice")
-        quiz = {"id": quiz_id, "title": "Tự kiểm tra: " + lesson["title"], "kind": "practice", "questions": []}
-        cards, sections = [], []
-        for i, unit in enumerate(draft["units"], 1):
-            start, end = unit["pages"]
-            citation = {"document_id": source["document_id"], "page_start": start, "page_end": end}
-            if not source["page_start"] <= start <= end <= source["page_end"]:
-                raise ValueError(f"Draft citation outside lesson: {lesson['slug']}")
-            line = f"Nguồn: {documents[source['document_id']]['title']}, tr. {start}–{end}"
-            text = unit["text"]
-            if unit.get("display_formula"):
-                text += f"\n\n$$\n{unit['display_formula']}\n$$"
-            sections.append(f"## {unit['heading']}\n\n{text}\n\n{line}")
-            question_id = stable_id(f"question:{quiz_id}:{i}")
-            answers = unit["answers"]
-            options = [{"label": answer, "is_correct": True} for answer in answers]
-            options.extend({"label": answer, "is_correct": False} for answer in unit["distractors"])
-            if unit.get("type") == "true_false":
-                options.sort(key=lambda o: o["label"] != "Đúng")
-            else:
-                shift = i % len(options)
-                options = options[shift:] + options[:shift]
-            for j, option in enumerate(options, 1):
-                option["id"] = stable_id(f"option:{question_id}:{j}")
-            quiz["questions"].append({"id": question_id, "type": unit.get("type", "single"), "prompt": unit["ask"],
-                                      "explanation": unit["explanation"], "difficulty": draft["difficulty"],
-                                      "source": citation, "options": options})
-            cards.append({"id": stable_id(f"flashcard:{lesson['id']}:{i}"), "front": unit["recall"],
-                          "back": unit["explanation"], "source": citation})
-        if draft.get("example"):
-            sections.append(f"### Giải thích bổ sung (AI)\n\n{draft['example']}\n\nNguồn: {documents[source['document_id']]['title']}, tr. {source['page_start']}–{source['page_end']}")
-        lesson["content_md"] = "\n\n".join(sections)
-        lesson["estimated_minutes"] = max(1, math.ceil(len(words(lesson["content_md"])) / 180)) if sections else None
-        lesson["quiz"], lesson["flashcards"] = quiz, cards
-        lesson["empty_fields"] = empty_fields(lesson)
-        destination = root / "data/processed/content/module-01" / (lesson["slug"] + ".json")
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(lesson, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        provenance.append({"lesson_id": lesson["id"], "sources": sources,
-                           "source_text_sha256": hashlib.sha256(source_text.encode()).hexdigest(),
+        fingerprints = []
+        for source in sources:
+            doc_id = source["document_id"]
+            if doc_id not in extracted:
+                extracted[doc_id] = read_json(root / "data/extracted" / (doc_id + ".json"))
+            pages = {c["page_number"]: c["text"] for c in extracted[doc_id]["chunks"]}
+            text = "\n".join(pages.get(p, "") for p in range(source["page_start"], source["page_end"] + 1))
+            fingerprints.append({**source, "source_text_sha256": hashlib.sha256(text.encode()).hexdigest()})
+        lesson = package_lesson(original, draft, sources)
+        failures, report = validate_lesson(lesson, manifest, extracted, strict=True, scratch_root=root / "data/lesson-example-runs")
+        if failures:
+            raise ValueError(lesson["slug"] + ": " + "\n".join(failures))
+        if identifiers.intersection(content_ids(lesson)):
+            raise ValueError("Content IDs collide with another lesson")
+        identifiers.update(content_ids(lesson))
+        prepared.append((lesson, report))
+        provenance.append({"lesson_id": lesson["id"], "sources": fingerprints, "content_version": 3,
                            "draft_sha256": hashlib.sha256(json.dumps(draft, ensure_ascii=False, sort_keys=True).encode()).hexdigest()})
-    (root / "data/processed/content/provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
-    errors, reports = validate_pilot(root)
-    if errors:
-        raise ValueError("\n".join(errors))
-    report = ["# Độ bao phủ nội dung — pilot module 1", "",
-              "30 bài từ Machine Learning nền tảng. Chỉ tài liệu giảng dạy được viết lại bằng tiếng Việt; bản gốc không upload. Nội dung sinh, bản thảo biên tập, provenance và báo cáo JSON chỉ nằm dưới data/ bị Git bỏ qua. Không nhúng nội dung bài/quiz/thẻ vào mã nguồn công khai.", "",
-              "Tác giả đọc văn bản trích xuất các trang đã gắn bài, viết bản thảo cục bộ tại data/authoring/module-01.json. scripts/author_content.py đọc lại toàn bộ các trang được dẫn, kiểm tra khoảng trang, gắn UUIDv5 và fingerprint văn bản nguồn, đóng gói bài, rồi chạy validator. Đây là đóng gói bản thảo đã biên tập, không phải công cụ suy luận nội dung tự động. Dùng --draft để nhập bản thảo mới theo cùng định dạng.", "",
-              "Thời gian đọc = max(1, ceil(số token từ Unicode trong content_md / 180)) phút; gồm code, công thức và citation. Đây chỉ là thời gian đọc, chưa tính làm quiz/chạy code. Ví dụ số và mã được điều chỉnh mới đặt riêng dưới Giải thích bổ sung (AI); citation cuối mục chỉ chỉ ra cơ sở khái niệm, không khẳng định số liệu ví dụ có trong nguồn.", "",
-              "prerequisites rỗng nghĩa là không gắn phụ thuộc bắt buộc từ nguồn; vẫn liệt kê là trường trống. Khó khăn khai thác: công thức PDF có thứ tự ký tự vỡ và watermark; công thức được diễn đạt lại theo ngữ cảnh, không coi text extraction là bản LaTeX chính xác. Pilot giải thích trọng tâm từng chương, không thay mọi bài tập/hình/bảng của sách. Các module 2–10 chưa được biên tập; sync chỉ gửi metadata của các bài đó, bỏ trường sư phạm để không gửi raw extraction và không ghi đè nội dung đã có trên server. Video chưa được bổ sung ở vòng này.", "",
-              "Copy check dùng từ Unicode không phân biệt hoa/thường, so với cả nguồn gốc và nguồn đã bỏ watermark. Ngưỡng kỹ thuật ≤40 từ liên tiếp; đạt ngưỡng không tự chứng minh quyền sử dụng hay toàn bộ chất lượng sư phạm.", "",
-              "| Bài | Từ | Câu hỏi | Thẻ | Trường trống | Chuỗi trùng dài nhất |", "| --- | ---: | ---: | ---: | --- | ---: |"]
-    for r in reports:
-        report.append(f"| {r['slug']} | {r['words']} | {r['questions']} | {r['flashcards']} | {', '.join(r['empty_fields']) or 'Không'} | {r['longest_copy']} |")
-    report.extend(["", f"Kết quả: {len(reports)} bài, {sum(r['questions'] for r in reports)} câu hỏi, {sum(r['flashcards'] for r in reports)} thẻ; {len(errors)} lỗi; chuỗi trùng dài nhất {max(r['longest_copy'] for r in reports)} từ.", ""])
-    (root / "docs/CONTENT_COVERAGE.md").write_text("\n".join(report), encoding="utf-8")
-    return reports
+    folder = root / "data/processed/content" / f"module-{module_number:02d}"
+    for lesson, _ in prepared:
+        write_json(folder / (lesson["slug"] + ".json"), lesson)
+    provenance_path = folder.parent / f"module-{module_number:02d}-provenance.json"
+    old = read_json(provenance_path) if provenance_path.exists() else []
+    merged = {entry["lesson_id"]: entry for entry in old}
+    merged.update({entry["lesson_id"]: entry for entry in provenance})
+    write_json(provenance_path, list(merged.values()))
+    update_coverage(root, manifest, prepared)
+    return [report for _, report in prepared]
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--draft", type=Path)
+    parser.add_argument("--module", type=int, default=1)
+    parser.add_argument("--lessons")
     args = parser.parse_args()
-    draft = args.draft or args.root / "data/authoring/module-01.json"
-    if not draft.resolve().is_relative_to((args.root / "data").resolve()):
-        raise ValueError("Authored teaching drafts must remain under data/")
-    reports = author(args.root, draft)
-    print(f"Authored and validated {len(reports)} lessons")
+    draft = args.draft
+    if draft is None:
+        draft = args.root / f"data/authoring/module-{args.module:02d}-round3.json"
+        if not draft.exists():
+            draft = args.root / f"data/authoring/module-{args.module:02d}.json"
+    reports = author(args.root, draft, args.module, args.lessons)
+    print(f"Authored and validated {len(reports)} lessons in module {args.module:02d}")
     return 0
 
 

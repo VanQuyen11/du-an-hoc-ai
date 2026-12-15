@@ -2,8 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "module_id", "slug", "title", "position", "summary", "objectives", "prerequisites", "difficulty", "estimated_minutes", "content_md", "key_takeaways", "sources", "quiz", "flashcards", "empty_fields"],
+  "required": ["content_version", "id", "module_id", "slug", "title", "position", "summary", "objectives", "prerequisites", "difficulty", "estimated_minutes", "content_md", "key_takeaways", "sources", "quiz", "flashcards", "empty_fields"],
   "properties": {
+    "content_version": {"const": 3},
+    "omitted_sections": {"type": "array", "items": {"$ref": "#/$defs/omission"}},
     "id": {"type": "string", "format": "uuid"},
     "module_id": {"type": "string", "format": "uuid"},
     "slug": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
@@ -22,12 +24,20 @@
       "type": "object", "additionalProperties": false, "required": ["id", "title", "kind", "questions"],
       "properties": {
         "id": {"type": "string", "format": "uuid"}, "title": {"type": "string", "minLength": 1}, "kind": {"const": "practice"},
-        "questions": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/question"}}
+        "questions": {"type": "array", "minItems": 8, "maxItems": 12, "items": {"$ref": "#/$defs/question"}}
       }
     },
-    "flashcards": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/card"}}
+    "flashcards": {"type": "array", "minItems": 8, "maxItems": 15, "items": {"$ref": "#/$defs/card"}}
   },
   "$defs": {
+    "omission": {
+      "type": "object", "additionalProperties": false, "required": ["title", "reason", "source"],
+      "properties": {
+        "title": {"enum": ["Vì sao cần học bài này", "Trực giác", "Giải thích chi tiết", "Ví dụ tính tay", "Thực hành với Python", "Lỗi thường gặp", "Ứng dụng thực tế", "Tóm tắt", "Tự kiểm tra"]},
+        "reason": {"type": "string", "minLength": 20},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
     "source": {
       "type": "object", "additionalProperties": false, "required": ["document_id", "page_start", "page_end"],
       "properties": {"document_id": {"type": "string", "format": "uuid"}, "page_start": {"type": "integer", "minimum": 1}, "page_end": {"type": "integer", "minimum": 1}}
@@ -39,6 +49,7 @@
     "question": {
       "type": "object", "additionalProperties": false, "required": ["id", "type", "prompt", "explanation", "difficulty", "source", "options"],
       "properties": {
+        "scenario": {"type": "boolean"},
         "id": {"type": "string", "format": "uuid"}, "type": {"enum": ["single", "multiple", "true_false"]},
         "prompt": {"type": "string", "minLength": 1}, "explanation": {"type": "string", "minLength": 1},
         "difficulty": {"enum": ["beginner", "intermediate", "advanced"]}, "source": {"$ref": "#/$defs/source"},

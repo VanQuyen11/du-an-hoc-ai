@@ -1,5 +1,6 @@
 import argparse
 from collections import defaultdict
+from copy import deepcopy
 import json
 from pathlib import Path
 import re
@@ -7,9 +8,16 @@ import sys
 import unicodedata
 import uuid
 
+from content_markdown import validate_markdown
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = json.loads(Path(__file__).with_name("content_schema.json").read_text(encoding="utf-8"))
+LEGACY_SCHEMA = deepcopy(SCHEMA)
+LEGACY_SCHEMA["required"].remove("content_version")
+LEGACY_SCHEMA["properties"]["content_version"] = {"const": 2}
+LEGACY_SCHEMA["properties"]["quiz"]["properties"]["questions"].update(minItems=0, maxItems=8)
+LEGACY_SCHEMA["properties"]["flashcards"].update(minItems=0, maxItems=10)
 
 
 def read_json(path):
@@ -96,8 +104,9 @@ def empty_fields(lesson):
     return missing
 
 
-def validate_lesson(lesson, manifest, extracted):
-    errors = schema_errors(lesson)
+def validate_lesson(lesson, manifest, extracted, strict=None, execute=True, scratch_root=None):
+    round3 = lesson.get("content_version", 2) == 3 if strict is None else strict
+    errors = schema_errors(lesson, SCHEMA if round3 else LEGACY_SCHEMA)
     if errors:
         return errors, {"slug": lesson.get("slug", "?"), "longest_copy": 0}
     docs = {d["id"]: d for d in manifest["documents"]}
@@ -118,6 +127,7 @@ def validate_lesson(lesson, manifest, extracted):
         if len(earlier) != 1:
             errors.append(f"Prerequisite is not an unambiguous earlier lesson: {prerequisite}")
     citations = lesson["sources"] + [q["source"] for q in lesson["quiz"]["questions"]] + [c["source"] for c in lesson["flashcards"]]
+    citations.extend(item["source"] for item in lesson.get("omitted_sections", []))
     for citation in citations:
         doc = docs.get(citation["document_id"])
         start, end = citation["page_start"], citation["page_end"]
@@ -144,13 +154,20 @@ def validate_lesson(lesson, manifest, extracted):
     if sorted(lesson["empty_fields"]) != sorted(empty_fields(lesson)):
         errors.append("empty_fields does not describe actual empty fields")
     text = lesson["content_md"]
-    sections = re.split(r"(?m)^#{1,6} ", text)
-    for section in filter(str.strip, sections):
-        if not re.search(r"(?m)^Nguồn: .+, tr\. \d+–\d+\s*$", section.rstrip()):
-            errors.append("Every section must end with a source citation")
-    for title, start, end in re.findall(r"(?m)^Nguồn: (.+), tr\. (\d+)–(\d+)\s*$", text):
-        if not any(docs[s["document_id"]]["title"] == title and s["page_start"] <= int(start) <= int(end) <= s["page_end"] for s in lesson["sources"] if s["document_id"] in docs):
-            errors.append(f"Invalid markdown citation: {title}, {start}–{end}")
+    metrics = {"words": len(words(text))}
+    if round3:
+        failures, metrics = validate_markdown(lesson, docs, words, execute=execute, scratch_root=scratch_root)
+        errors.extend(failures)
+        if sum(q.get("scenario", False) for q in lesson["quiz"]["questions"]) < 2:
+            errors.append("Quiz requires at least 2 scenario questions")
+    else:
+        sections = re.split(r"(?m)^#{1,6} ", text)
+        for section in filter(str.strip, sections):
+            if not re.search(r"(?m)^Nguồn: .+, tr\. \d+–\d+\s*$", section.rstrip()):
+                errors.append("Every section must end with a source citation")
+        for title, start, end in re.findall(r"(?m)^Nguồn: (.+), tr\. (\d+)–(\d+)\s*$", text):
+            if not any(docs[s["document_id"]]["title"] == title and s["page_start"] <= int(start) <= int(end) <= s["page_end"] for s in lesson["sources"] if s["document_id"] in docs):
+                errors.append(f"Invalid markdown citation: {title}, {start}–{end}")
     copy_text = "\n".join([lesson["summary"], *lesson["objectives"], text, *lesson["key_takeaways"],
                             *[q["prompt"] + " " + q["explanation"] + " " + " ".join(o["label"] for o in q["options"]) for q in lesson["quiz"]["questions"]],
                             *[c["front"] + " " + c["back"] for c in lesson["flashcards"]]])
@@ -161,47 +178,78 @@ def validate_lesson(lesson, manifest, extracted):
         if missing:
             errors.append(f"Missing extracted source pages: {missing}")
         raw = "\n".join(pages.get(p, "") for p in range(source["page_start"], source["page_end"] + 1))
-        clean = re.sub(r"Code4Life(?:®| Technology)?|Technology|Tập 01 - Machine Learning nền tảng", " ", raw)
+        clean = re.sub(r"(?m)^\s*Code4Life Technology[^\n]*|^\s*Code4Life®\s+\d+[^\n]*", " ", raw)
+        clean = re.sub(r"Code4Life(?:®| Technology)?|Technology", " ", clean)
         longest = max(longest, longest_copy(copy_text, raw), longest_copy(copy_text, clean))
     if longest > 40:
         errors.append(f"Copied run exceeds 40 words: {longest}")
-    return errors, {"slug": lesson["slug"], "words": len(words(text)), "questions": len(lesson["quiz"]["questions"]),
-                    "flashcards": len(lesson["flashcards"]), "empty_fields": lesson["empty_fields"], "longest_copy": longest}
+    return errors, {"slug": lesson["slug"], "content_version": 3 if round3 else 2, **metrics,
+                    "questions": len(lesson["quiz"]["questions"]), "scenario_questions": sum(q.get("scenario", False) for q in lesson["quiz"]["questions"]),
+                    "flashcards": len(lesson["flashcards"]), "empty_fields": lesson["empty_fields"],
+                    "omitted_sections": [item["title"] for item in lesson.get("omitted_sections", [])], "longest_copy": longest}
 
 
-def validate_pilot(root=ROOT):
+def select_module_lessons(manifest, module_number, lesson_slugs=None):
+    modules = [m for m in manifest["modules"] if m["position"] == module_number]
+    if module_number < 1 or len(modules) != 1:
+        raise ValueError(f"Module {module_number} must identify exactly one module")
+    module = modules[0]
+    lessons = sorted((l for l in manifest["lessons"] if l["module_id"] == module["id"]), key=lambda l: l["position"])
+    if isinstance(lesson_slugs, str):
+        lesson_slugs = [part.strip() for part in lesson_slugs.split(",")]
+    if lesson_slugs is not None:
+        if not lesson_slugs or len(lesson_slugs) != len(set(lesson_slugs)) or set(lesson_slugs) - {l["slug"] for l in lessons}:
+            raise ValueError("--lessons must list distinct slugs belonging to the selected module")
+        lessons = [l for l in lessons if l["slug"] in lesson_slugs]
+    return module, lessons
+
+
+def content_ids(lesson):
+    return [lesson["id"], lesson["quiz"]["id"], *[q["id"] for q in lesson["quiz"]["questions"]],
+            *[o["id"] for q in lesson["quiz"]["questions"] for o in q["options"]], *[c["id"] for c in lesson["flashcards"]]]
+
+
+def validate_module(root=ROOT, module_number=1, lesson_slugs=None, strict=True):
     manifest = read_json(root / "data/processed/courses.json")
-    module = next(m for m in manifest["modules"] if m["position"] == 1)
-    expected = {l["slug"] for l in manifest["lessons"] if l["module_id"] == module["id"]}
-    paths = sorted((root / "data/processed/content/module-01").glob("*.json"))
+    _, lessons = select_module_lessons(manifest, module_number, lesson_slugs)
+    folder = root / "data/processed/content" / f"module-{module_number:02d}"
+    paths = [folder / (l["slug"] + ".json") for l in lessons]
     errors, reports, extracted, all_ids = [], [], {}, set()
-    if {p.stem for p in paths} != expected or len(expected) != 30:
-        errors.append("Pilot must contain exactly the 30 module-01 lesson files")
     for path in paths:
+        if not path.is_file():
+            errors.append(f"Missing authored lesson: {path.name}")
+            continue
         lesson = read_json(path)
+        if lesson.get("slug") != path.stem:
+            errors.append(f"Lesson slug does not match filename: {path.name}")
         for source in lesson.get("sources", []):
             doc_id = source["document_id"]
             if doc_id not in extracted:
                 extracted[doc_id] = read_json(root / "data/extracted" / f"{doc_id}.json")
-        failures, report = validate_lesson(lesson, manifest, extracted)
+        failures, report = validate_lesson(lesson, manifest, extracted, strict=strict, scratch_root=root / "data/lesson-example-runs")
         errors.extend(f"{path.name}: {failure}" for failure in failures)
         if not failures:
-            content_ids = [lesson["id"], lesson["quiz"]["id"], *[q["id"] for q in lesson["quiz"]["questions"]],
-                           *[o["id"] for q in lesson["quiz"]["questions"] for o in q["options"]], *[c["id"] for c in lesson["flashcards"]]]
-            if all_ids.intersection(content_ids):
+            identifiers = content_ids(lesson)
+            if all_ids.intersection(identifiers):
                 errors.append(f"{path.name}: IDs collide with another lesson")
-            all_ids.update(content_ids)
+            all_ids.update(identifiers)
         reports.append(report)
     reports.sort(key=lambda r: next((l["position"] for l in manifest["lessons"] if l["slug"] == r["slug"]), 0))
     return errors, reports
+
+
+def validate_pilot(root=ROOT):
+    return validate_module(root, module_number=1, strict=None)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--module", type=int, default=1)
+    parser.add_argument("--lessons")
     args = parser.parse_args()
-    errors, reports = validate_pilot(args.root)
+    errors, reports = validate_module(args.root, args.module, args.lessons)
     for report in reports:
         print(json.dumps(report, ensure_ascii=False))
     for error in errors:
