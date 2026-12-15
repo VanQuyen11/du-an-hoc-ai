@@ -1,55 +1,55 @@
 # Báo cáo bảo mật
 
-Đánh giá từ mã nguồn ngày 15/12/2026; đây không phải chứng nhận đã kiểm thử trên database production. Kết quả thực chạy riêng tại [TEST_REPORT.md](TEST_REPORT.md).
+Cập nhật **16/12/2026**, đối chiếu mã nguồn và trạng thái đã xác minh: migrations 0001–0008 cùng ba Edge Functions đã triển khai; SQL tests đã pass trên database thật trong transaction rollback. Kết quả này có phạm vi cụ thể, không phải chứng nhận an toàn tuyệt đối; xem [TEST_REPORT.md](TEST_REPORT.md).
 
-## RLS và quyền cột
+## Auth, lời mời và khóa tài khoản
 
-Các bảng trong bốn migrations hiện có đều bật Row Level Security (RLS), tức giới hạn các hàng mà tài khoản được đọc/ghi. Người chưa đăng nhập không đọc nội dung qua các quyền đã cấp. Người học đã đăng nhập đọc nội dung chung; chỉ admin được sửa nội dung. `is_admin()` đọc profile qua hàm `SECURITY DEFINER` với `search_path` rỗng để tránh policy đệ quy.
+`invite-user` nhận đăng ký trước đăng nhập, giới hạn body 16 KiB, kiểm tra input, băm mã SHA-256 và claim phía server. Database không lưu mã thô; admin RPC trả mã lúc tạo và hỗ trợ hết hạn/thu hồi. Claim dùng UPDATE có điều kiện, finish/release đối chiếu định danh và thời điểm claim. Auth timeout không chắc chắn giữ claim để tránh tái sử dụng; cần quản trị đối chiếu user trước khi xử lý mã treo.
 
-Tiến độ, ghi chú, lịch ôn và lịch sử quiz giới hạn theo người sở hữu. Admin đăng nhập không mặc nhiên đọc dữ liệu học riêng của người khác. Thẻ `owner_id=NULL` là thẻ chung; thẻ cá nhân chỉ chủ sở hữu đọc/ghi. Service key có quyền quản trị vượt RLS, nhưng vẫn chịu quyền SQL và trigger; việc bảo vệ key là bắt buộc.
+Trigger tạo profile luôn gán `student`, bỏ qua role do client khai. Authenticated chỉ cập nhật cột profile được cấp; không tự đổi role/`locked_at`. Quản trị viên đầu tiên được tạo qua Auth rồi cấp role bằng quyền DB tin cậy. Hosted public signup phải tắt trong Dashboard; config local không tự áp dụng cài đặt này.
 
-Trên `questions`, authenticated chỉ SELECT các cột công khai, không có `explanation`. Trên `question_options`, authenticated chỉ đọc `id`, `question_id`, `label`, `position`, không có `is_correct`. Không cấp SELECT toàn bảng rồi chỉ thu hồi một cột. Do đó `SELECT *` bị từ chối kể cả admin đăng nhập. Kết quả chấm trả đáp án và giải thích sau khi nộp qua RPC; đây là quiz luyện tập, không phải hệ thống thi bảo mật đáp án tuyệt đối.
+`admin-users` kiểm tra JWT qua Auth, profile admin còn hoạt động và chỉ cho khóa/mở khóa học viên; chặn tự khóa hoặc khóa admin. Khóa gồm `profiles.locked_at` rồi GoTrue ban, mở khóa gồm bỏ ban rồi xóa `locked_at`. `is_admin()` và `is_active()` kiểm tra trạng thái khóa; restrictive policies và RPC liên quan chặn tài khoản khóa ngay cả khi JWT cũ còn hạn. GoTrue/profile không có transaction chung; nếu lỗi giữa chừng, kiểm tra và chạy lại thao tác.
 
-`submit_quiz_attempt` kiểm tra question/option thuộc đúng quiz, tính điểm phía DB, ghi attempt/answers trong một transaction. Người dùng không có quyền ghi trực tiếp điểm. `review_flashcard` kiểm tra quyền đọc thẻ và tuần tự hóa cập nhật lịch ôn theo người/thẻ. Hàm RPC giới hạn quyền EXECUTE, có `search_path` rỗng. Trigger kiểm tra citation và ngăn đổi số trang làm vô hiệu nguồn tham chiếu hiện có.
+Cả `admin-users` và `ai-tutor` đã deploy với gateway `verify_jwt=false` nhưng xác minh JWT trong hàm. `invite-user` không yêu cầu JWT vì đăng ký dùng mã mời. CORS không thay việc xác thực; `invite-user` chưa có rate limiter phân tán.
 
-## Storage và tài liệu gốc
+## RLS, quyền cột và tìm kiếm
 
-Bucket `documents` là private. Migration 0003 chỉ cho người học đọc object có metadata khớp đường dẫn và `shareable=true`; admin có quyền đọc/ghi theo policy. Policy là khả năng kỹ thuật, không thay quyết định nội dung: tài liệu gốc không được upload hoặc phục vụ người học trong quy trình hiện hành. Script sync không gọi Storage và ép shareable false. Backup chỉ xuất metadata và bản kê, không tải bytes.
+RLS bảo vệ nội dung, dữ liệu học riêng, nhóm, AI và báo cáo video theo các migrations đã áp dụng. Người chưa đăng nhập không đọc nội dung riêng. Người học đang hoạt động đọc nội dung chung; quyền sửa nội dung thuộc admin. `is_admin()` dùng `SECURITY DEFINER` với `search_path` rỗng; các RPC đặc quyền giới hạn EXECUTE và kiểm tra người gọi.
 
-Giao diện ẩn nút tải với tài liệu chưa shareable. Hàm tạo signed URL vẫn phải qua Storage policy, không chỉ dựa vào việc ẩn nút. Khi một signed URL đã được cấp, người giữ URL có thể dùng đến khi hết hạn; không coi nó là cơ chế bảo vệ tài liệu gốc được phép upload. Bản gốc chỉ được chủ sở hữu đọc tại máy; chưa có cầu nối trình đọc local trong ứng dụng.
+Notes, progress, quiz history và reviews được giới hạn theo chủ sở hữu. Flashcard `owner_id=NULL` là thẻ chung; thẻ riêng thuộc người tạo. Quyền quản trị nội dung không mặc nhiên cho phép đọc mọi ghi chú/hội thoại riêng. Service role vượt RLS nhưng vẫn chịu quyền SQL và trigger, nên không coi key này là cách bỏ qua mọi ràng buộc.
 
-## Mã mời và chống tự nâng quyền
+Authenticated không SELECT được `questions.explanation` hoặc `question_options.is_correct`; quyền cột được cấp riêng, không SELECT toàn bảng. `submit_quiz_attempt` kiểm tra question/option đúng quiz và tính điểm tại DB trong một transaction; client không tự ghi điểm. Đáp án/giải thích trả sau khi nộp vì đây là quiz luyện tập. `review_flashcard` kiểm tra chủ thẻ và tuần tự hóa cập nhật SRS.
 
-`invite-user` cho phép gọi trước đăng nhập. Hàm giới hạn body 16 KiB, kiểm tra định dạng input, băm mã bằng SHA-256 và không lưu mã thô vào bảng invitations. Mã phải ngẫu nhiên đủ mạnh; hash không làm mã dễ đoán trở nên an toàn.
+`search_all` là `SECURITY INVOKER`, kiểm tra đăng nhập/tài khoản hoạt động, giữ RLS và lọc notes theo người gọi, flashcards theo quyền đọc. FTS/trigram bỏ dấu không mở rộng quyền dữ liệu. Kết quả chỉ chứa dữ liệu được phép đọc, không chứa khóa hoặc bytes tài liệu gốc.
 
-RPC claim dùng UPDATE có điều kiện, đánh dấu sử dụng trước khi gọi Auth Admin. Finish và release so sánh ID với thời điểm claim. Lỗi Auth xác định như email đã có có thể giải phóng claim; timeout hoặc kết quả không chắc chắn giữ mã khóa để tránh tạo hai tài khoản. Nếu tạo user thành công nhưng finish lỗi, cần đối chiếu Auth thủ công. Kiểm thử HTTP giả lập không chứng minh tính đúng dưới cạnh tranh DB thật.
+## Nhóm và báo cáo video
 
-Trigger `create_signup_profile` gán role `student`, bỏ qua role tự khai trong user metadata. Authenticated chỉ có quyền cập nhật `display_name` của profile mình. Trigger `protect_profile_role` còn chặn thay role trừ service role hoặc tài khoản quản trị DB tin cậy (`postgres`, `supabase_admin`). Admin đăng nhập cũng không được tự thăng quyền qua REST. Quản trị viên đầu tiên được cấp bằng SQL Editor sau khi tạo tài khoản.
+Migration 0006 kiểm tra thành viên/chủ nhóm ở policy và RPC. Mã tham gia lưu hash, có xoay/thu hồi/hết hạn. Thành viên chỉ chia sẻ ghi chú của mình; RPC chỉ trả ghi chú đã chia sẻ cho thành viên được phép. Tiến độ mục tiêu chỉ trả cho người đã bật `progress_shared`; có thể thu hồi chia sẻ. Admin được kiểm duyệt threads/comments, không mặc nhiên nhận toàn bộ notes riêng.
 
-Public signup phải thực sự bị tắt trên project hosted. Cấu hình local không chứng minh điều đó đã xảy ra. CORS của function hiện cho phép mọi origin với POST/OPTIONS; mã mời là bằng chứng ủy quyền, CORS không thay xác thực.
+Migration 0008 chỉ cho gửi báo cáo khi video gắn với bài, reporter là người gọi, một báo cáo đang mở cho mỗi người/video. Người học đọc báo cáo của mình; admin đọc/xử lý báo cáo. Quyền cột và trigger ngăn client tự gán người/thời điểm xử lý; tài khoản khóa bị chặn bởi `is_active()`.
 
-## Bí mật, backup và repo công khai
+## AI tutor
 
-Không commit `.env`, key, dữ liệu `data/`, bản thảo, lesson/quiz/thẻ sinh từ nguồn hoặc tài liệu `.rar`/`.pdf`. Chỉ hai biến `VITE_` công khai được dùng trong frontend; service role key không được vào Vercel frontend, browser, log hay ảnh chụp.
+`ai-tutor` xác minh JWT, kiểm tra `locked_at`, giữ quota qua `begin_ai_request` trước khi gọi Gemini. Database kiểm soát giới hạn ngày theo người/toàn hệ thống, request đồng thời và ghi tokens. Client không tự ghi usage, assistant messages hoặc settings; chỉ admin RPC được đổi cấu hình. Người học chỉ đọc history/usage của mình và xóa history của mình.
 
-Backup/restore dùng danh sách bảng/cột đóng, không truy cập `auth.users` hoặc invitations. Profiles không xuất cột email; backup cá nhân vẫn có định danh, tên hiển thị và dữ liệu học nên phải giữ riêng. Mọi backup chứa đáp án `is_correct`, kể cả bản mặc định. Backup JSON chưa mã hóa; không chia sẻ thư mục này, cần bảo vệ bằng quyền tài khoản Windows và bản sao ngoại tuyến được mã hóa do chủ sở hữu quản lý.
+Index chỉ chứa trích đoạn bài đã biên tập, kiểm tra khớp `lessons.content_md`; trigger xóa chunks khi nội dung thay đổi. Retrieval chạy bằng quyền người gọi. Câu hỏi và chunks liên quan được gửi đến Gemini để tạo câu trả lời; không gửi bytes RAR/PDF gốc. Nếu bật dùng điểm yếu, hàm chỉ lấy kết quả quiz liên quan của chính người gọi.
 
-Writer giới hạn đường dẫn trong `data/`, từ chối thư mục đích có sẵn và từ chối dữ liệu chứa giá trị key/secret/token/password đã biết trong môi trường hoặc `.env`. REST chỉ in tên bảng và mã lỗi HTTP, không in body lỗi có thể chứa bí mật. GET có tối đa ba lần thử; không tự retry ghi khi kết quả mạng không rõ.
+System instruction coi câu hỏi/chunks/metadata là dữ liệu, yêu cầu tách nội dung theo tài liệu và bổ sung. Server lọc citation `[S#]` theo nguồn đã truy xuất, bỏ URL/HTML và nói chưa đủ tài liệu khi thiếu nguồn hợp lệ. Đây là biện pháp giảm trích dẫn giả/prompt injection, không bảo đảm model luôn đúng. Index 1.686 chunks đang xây, chưa xác nhận hoàn tất.
 
-Manifest có số hàng, dung lượng và SHA-256 của từng tệp dữ liệu. Restore xác minh trước khi kết nối. Đây là phát hiện hỏng tệp hoặc thay đổi không đi kèm manifest, không phải chữ ký xác thực: người sửa được cả dữ liệu và manifest vẫn có thể tính lại hash. Chỉ khôi phục backup từ nguồn riêng tin cậy. Dữ liệu nhiều bảng được đọc qua REST riêng, không phải snapshot DB nhất quán nguyên tử.
+`GEMINI_API_KEY` là Supabase function secret; không đặt trên Vercel hay trong biến `VITE_`. Model tutor là `gemini-3.5-flash`; HTTP 503 retry một lần rồi fallback `gemini-3.5-flash-lite`; embedding `gemini-embedding-001` 768 chiều. Quota vẫn có thể bị tính khi request thất bại; AI không khả dụng không chặn việc đọc bài/quiz/thẻ.
 
-Restore không xóa hàng. Tiến độ mới hơn bị bỏ qua; khi PATCH còn kiểm tra timestamp để tránh ghi đè cập nhật cạnh tranh. Thẻ được kiểm tra owner, INSERT bỏ qua khóa trùng rồi PATCH theo owner, tránh đè thẻ cá nhân khi UUID đụng nhau. Mỗi request là một giao dịch riêng; lỗi giữa chừng có thể đã ghi một phần.
+## Tài liệu, secrets và backup
 
-## Chạy ví dụ Python
+Repo công khai theo quyết định chủ sở hữu. `data/`, nguồn RAR/PDF, nội dung đã sinh và `.env` bị Git bỏ qua; không đưa secrets hoặc dữ liệu cá nhân vào repo/log. Vercel chỉ giữ `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` (publishable key). Service role và API keys chỉ dùng phía server hoặc máy chủ sở hữu.
 
-Validator dùng subprocess riêng với `-I -B`, thư mục tạm, môi trường rút gọn không truyền key, backend biểu đồ Agg và timeout tối đa 10 giây. Nó kiểm tra import, so stdout với kết quả khai báo và đặt audit hook chặn mạng, tiến trình con, đọc ngoài thư mục tạm/runtime và ghi ngoài thư mục tạm. Ngoại lệ socket phục vụ TestClient nội bộ được giới hạn theo đường gọi của event loop.
+Bucket `documents` private; policy chỉ cho người học đọc đối tượng có metadata `shareable=true`. Sync hiện ép false, không gọi Storage; bản gốc không được upload/phát cho người học. Signed URL nếu được cấp vẫn dùng được tới hết hạn, nên việc ẩn nút tải không thay policy.
 
-Đây là lớp hạn chế cho ví dụ đã được người biên tập tin cậy kiểm tra, không phải sandbox hệ điều hành cho mã độc tùy ý. Thư viện native hoặc lỗ hổng runtime có thể vượt các giả định; giới hạn dung lượng output được kiểm tra sau khi tiến trình kết thúc, chưa phải quota CPU/RAM/disk ở mức OS. Không cho người học gửi mã tùy ý để chạy trên máy chứa tài liệu hoặc secrets.
+Backup JSON có nội dung/đáp án và có thể có dữ liệu cá nhân, chưa mã hóa. Writer giới hạn đường dẫn dưới `data/`, dùng danh sách bảng/cột và kiểm tra secrets đã biết; REST không in body lỗi. Manifest SHA-256 phát hiện hỏng tệp, không thay chữ ký tin cậy. Backup nhiều request không phải snapshot chung; restore không xóa hàng, bảo vệ tiến độ mới hơn nhưng có thể ghi một phần khi lỗi.
 
-## Khoảng trống cần xử lý
+Backup chưa gồm nhóm, AI, video reports, trạng thái khóa tài khoản, Auth, invitations, secrets hoặc object bytes. Service role bị chặn ghi lịch sử quiz/review theo migration 0004; script dừng trước ghi nếu cần thay đổi các bảng này. Chưa xác nhận khôi phục toàn bộ dịch vụ; xem [giới hạn](KNOWN_LIMITATIONS.md).
 
-- Chưa có rate limiter phân tán trong `invite-user`; cần đánh giá chống dò mã/lạm dụng trước khi mở rộng truy cập Internet.
-- Chưa chạy SQL RLS/Storage/Auth thật, kiểm thử cạnh tranh nhiều kết nối hoặc kiểm thử trình duyệt xuyên hệ thống trong worktree này.
-- Migration 0004 thu hồi quyền ghi service role trên `quiz_attempts`, `quiz_answers`, `flashcard_reviews`. Script có thể backup/so sánh nhưng dừng trước ghi nếu lịch sử cần thay đổi; cần quy trình khôi phục DB được duyệt riêng.
-- Backup không có Auth users, phiên, email, mật khẩu, schema, secrets, invitations hoặc object bytes. Không đủ để phục hồi toàn bộ dịch vụ trên project mới.
-- Tìm kiếm toàn cục/bảng quản trị thuộc công việc nhánh khác; báo cáo này chưa đánh giá các thay đổi đó.
+## Ví dụ Python và phạm vi kiểm chứng
+
+Validator dùng subprocess `-I -B`, thư mục tạm, môi trường rút gọn, audit hook và timeout cho ví dụ đã biên tập tin cậy. Cơ chế này chưa phải sandbox OS cho mã độc tùy ý và chưa có quota RAM/disk ở mức OS.
+
+SQL RLS các vòng, unit tests functions và live smoke đã pass theo báo cáo xác minh. Mock không thay kiểm thử dịch vụ thật; SQL một kết nối không chứng minh mọi race nhiều kết nối hay mọi thao tác Storage HTTP. E2E 19 test/4 file: **pending re-run after the redesign**.

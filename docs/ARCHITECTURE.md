@@ -1,51 +1,72 @@
 # Kiến trúc AI Study Hub
 
-Mô tả theo mã nguồn của nhánh `codex1/ops-docs` ngày 15/12/2026. Chưa xác nhận một hệ thống cloud đang chạy.
+Cập nhật **16/12/2026**. Frontend đã chạy trên Vercel; backend dùng Supabase Postgres, Auth và ba Edge Functions. Migrations 0001–0008 đã áp dụng trên database thật.
 
-## Các thành phần
+## Thành phần
 
 | Thành phần | Nơi chạy | Trách nhiệm |
 | --- | --- | --- |
-| Pipeline Python | Máy chủ sở hữu | Tìm tệp, giải nén có kiểm soát, băm chống trùng, trích xuất PDF/DOCX và xây khung khóa học |
-| Authoring và validator | Máy chủ sở hữu | Đóng gói bản thảo đã biên tập, kiểm tra nguồn/trang, cấu trúc và ví dụ Python |
-| Sync / backup / restore | Máy chủ sở hữu | Gọi REST bằng service key; chỉ các bảng được liệt kê trước |
-| React + Vite + TypeScript | Trình duyệt; Vercel phục vụ bản build | Đăng nhập, đọc bài, video, tiến độ, quiz, thẻ, ghi chú, lộ trình và thống kê |
-| Supabase Auth | Supabase | Tài khoản, phiên đăng nhập và JWT |
-| PostgreSQL + REST/RPC | Supabase | Nội dung chung, dữ liệu từng người, phân quyền, chấm quiz và lập lịch ôn |
-| Edge Function `invite-user` | Supabase | Kiểm tra mã mời, claim mã và gọi Auth Admin để tạo người dùng |
-| Bucket `documents` | Supabase Storage | Cấu hình riêng tư đã có trong migration; quy trình hiện hành không tải tài liệu gốc vào bucket |
+| Python pipeline, authoring, validator | Máy chủ sở hữu | Giải nén có kiểm soát, băm chống trùng, trích xuất, biên tập và kiểm tra nguồn/trang, quiz, flashcard, ví dụ |
+| Sync, index, video finder, backup/restore | Máy chủ sở hữu | Đồng bộ nội dung; embedding chunks; tìm video; xuất/khôi phục JSON theo danh sách bảng cho phép |
+| React 19 + Vite + TypeScript + Tailwind | Trình duyệt, build trên Vercel | Auth, dashboard, khóa học/lộ trình, workspace, ôn SRS, thống kê, search, nhóm và admin |
+| Supabase Auth | Supabase | Tài khoản, phiên, JWT và GoTrue ban |
+| PostgreSQL + REST/RPC | Supabase | Nội dung, dữ liệu cá nhân/nhóm, RLS, chấm quiz, SRS, search và quota AI |
+| `invite-user` | Supabase Edge Functions | Kiểm tra/claim mã mời và tạo tài khoản qua Auth Admin |
+| `admin-users` | Supabase Edge Functions | Xác minh JWT/quyền admin, khóa/mở khóa học viên qua GoTrue và `profiles.locked_at` |
+| `ai-tutor` | Supabase Edge Functions | Xác minh JWT, giữ quota, truy xuất ngữ cảnh, gọi Gemini, kiểm tra citation, lưu hội thoại |
+| Bucket `documents` private | Supabase Storage | Có policy cho đối tượng shareable; quy trình hiện hành không upload tài liệu gốc |
 
-## Luồng nội dung tại máy
+Vercel dùng root `frontend`, preset Vite và rewrites trong `frontend/vercel.json`. Dự án kết nối repo công khai `VanQuyen11/du-an-hoc-ai`, nhánh `master`; mỗi push lên nhánh này redeploy. Vercel chỉ có `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` (publishable key).
+
+## Luồng nội dung
 
 ```mermaid
 flowchart LR
-  A[Tài liệu riêng tại máy] --> B[Pipeline cục bộ]
-  B --> C[data/raw và data/extracted]
-  C --> D[Khung khóa học trong data/processed]
-  D --> E[Người biên tập chuẩn bị bản thảo]
-  E --> F[Authoring và validator]
-  F --> G[Bài giảng, quiz, thẻ có nguồn/trang]
-  G --> H[Sync REST]
-  H --> I[Database Supabase]
-  I --> J[Ứng dụng trong trình duyệt]
+  A[Tài liệu gốc tại máy] --> B[Pipeline và bản thảo riêng]
+  B --> C[Authoring và validator]
+  C --> D[Bài giảng, quiz, flashcard có nguồn/trang]
+  D --> E[Sync REST]
+  E --> F[Supabase Postgres]
+  D --> G[Embedding chunks có cache]
+  G --> F
+  D --> H[YouTube Data API và Gemini đánh giá]
+  H --> I[videos.json riêng tại máy]
+  I --> E
+  F --> J[Frontend trên Vercel]
 ```
 
-`pipeline.py` dùng UUID ổn định và SHA-256 để nhận diện dữ liệu. Bản trích xuất nguyên trạng trong khung bài là dữ liệu làm việc tại máy. `author_content.py` đọc bản thảo riêng, gắn định danh, thông tin nguồn và dấu vết băm. `validate_content.py` kiểm tra tập quy tắc của schema nội bộ, trích dẫn, độ dài, sao chép và chạy ví dụ Python. Đây không phải một dịch vụ tự sinh toàn bộ khóa học bằng AI.
+Pipeline dùng UUID ổn định và SHA-256. Bản trích xuất thô chỉ phục vụ biên tập tại máy; `author_content.py` nhận bản thảo đã chuẩn bị, không tự viết toàn bộ khóa học. Sync upsert 11 bảng nội dung, không xóa hàng hay hoạt động học cá nhân; bài chưa biên tập chỉ gửi khung định danh. Mỗi request ghi riêng, không có transaction chung xuyên tất cả bảng.
 
-`sync_to_supabase.py` nhập 11 bảng nội dung, chỉ thẻ có `owner_id IS NULL`. Bài chưa biên tập chỉ gửi id, học phần, slug, tiêu đề và vị trí, tránh gửi bản trích xuất thô. Script không có API tải tệp Storage, ép `documents.shareable=false`, không đồng bộ hoạt động học cá nhân. ID và khóa ghép giúp chạy lại không tạo hàng trùng; mỗi đợt ghi không phải một transaction xuyên tất cả bảng.
+Đã sync 180 bài v3, 180 quiz, 1.776 câu hỏi, 5.813 lựa chọn và 1.788 flashcard. RAR/PDF gốc không upload; `documents` chỉ có metadata và `shareable=false`, nguồn bài hiện tên tài liệu và trang. Chưa có trình đọc PDF gốc qua ứng dụng.
 
-## Luồng học và đăng ký trên cloud
+## Database và luồng học
 
-Trình duyệt dùng URL và anon key công khai để khởi tạo Supabase client. Sau đăng nhập, JWT xác định người học. REST chịu RLS và quyền cột. Quiz gửi lựa chọn đến RPC `submit_quiz_attempt`, điểm được tính tại database; client không được tự ghi attempt. Review dùng RPC `review_flashcard`, hàng đợi dùng `get_review_queue`. Tiến độ và ghi chú thuộc tài khoản đang đăng nhập.
+| Migration | Phạm vi |
+| --- | --- |
+| 0001–0004 | Schema/RLS/Storage ban đầu, invitation claim, shareable documents, quiz/flashcard/notes và RPC chấm điểm/ôn tập |
+| 0005 | Search FTS/trigram, `search_all`, admin RPCs, `locked_at`, `is_active()` |
+| 0006 | Nhóm, thành viên, threads/comments, ghi chú chia sẻ và mục tiêu |
+| 0007 | pgvector `lesson_chunks`, `ai_settings`, `ai_usage`, `ai_requests`, `ai_messages`; truy xuất và quota |
+| 0008 | `video_reports`, quyền gửi/đọc/xử lý báo cáo |
 
-Đăng ký gửi mã/email/mật khẩu đến `invite-user`. Hàm băm mã, gọi RPC claim chỉ cho service role, sau đó Auth Admin tạo tài khoản. Trigger tạo profile luôn gán `student`. Bước finish gắn người dùng với mã đã claim. Vì Auth và database được gọi qua HTTP riêng, lỗi mạng có thể để lại mã treo; không có rollback nguyên tử xuyên hai hệ thống.
+Trình duyệt dùng publishable key để khởi tạo Supabase client, JWT để xác định tài khoản; REST/RPC chịu RLS và quyền cột. `submit_quiz_attempt` chấm tại DB, `review_flashcard` cập nhật SRS và `get_review_queue` lấy thẻ đến hạn. Notes/progress/history là dữ liệu cá nhân. Nhóm chỉ chia sẻ ghi chú được chủ ghi chú chọn; tiến độ mục tiêu chỉ hiện khi người học bật `progress_shared`. Admin có quyền kiểm duyệt thảo luận.
 
-Giao diện nguồn hiển thị tên tài liệu và trang. Nó chỉ đề nghị signed URL khi `shareable=true`; không có trình đọc bản gốc từ máy chủ sở hữu qua Internet. Bản gốc được chủ sở hữu mở bằng công cụ cục bộ. Không tải bản gốc lên cloud trong quy trình được phép, kể cả khi policy Storage có khả năng phục vụ một đối tượng shareable.
+`search_all` chạy với quyền người gọi, tìm bài, học phần, khóa học, metadata tài liệu/video, ghi chú của mình và flashcard được phép đọc. FTS kết hợp trigram và `unaccent` phục vụ Ctrl+K/tìm không dấu; không cần đợi index vector hoàn tất.
 
-## Ranh giới bảo mật và vận hành
+Đăng ký đi qua `invite-user`: băm mã → claim trong DB → tạo Auth user → finish claim. Trigger luôn tạo profile `student`. Auth và DB không cùng một transaction; timeout có thể giữ mã đã claim để quản trị đối chiếu. `admin-users` ghi `locked_at` trước khi ban khi khóa; mở ban trước khi xóa `locked_at` khi mở khóa. Policy `is_active()` chặn truy cập bằng JWT cũ của tài khoản bị khóa.
 
-`data/`, `.env*` và `.run/` nằm ngoài Git; `.env.example` chỉ là danh sách tên biến rỗng. Kho công khai chỉ có mã và hướng dẫn, không có bộ bài học riêng. Không đóng gói `data/` vào frontend hoặc Vercel. Service key chỉ dùng tại máy chủ sở hữu hoặc trong Edge Function; người học không nhận khóa này.
+Video player dùng YouTube IFrame API, lưu mốc xem, có tốc độ/phụ đề và gửi báo cáo. `video_reports` gắn video với bài học; admin xử lý hoặc cập nhật video trong tab Video. Finder có cache `data/videos/cache/`, xuất `data/processed/videos.json` rồi sync. Chỉ thử nghiệm học phần 1, bài 1–3 (9 video) đã duyệt; tìm toàn khóa đang tiếp tục với khoảng 95 search/ngày.
 
-`backup_data.py` xuất JSON theo danh sách cột, metadata tài liệu và bản kê đường dẫn/kích thước/hash, không sao chép file bytes. `restore_data.py` kiểm tra manifest trước khi đọc Supabase, so sánh rồi upsert theo khóa ngoại. Bảo vệ tiến độ bằng timestamp và điều kiện PATCH; quyền ghi lịch sử vẫn chịu giới hạn migration. Chi tiết tại [sao lưu/khôi phục](BACKUP_RESTORE.md).
+## AI tutor và index
 
-Script Windows phục vụ phát triển tại máy: `setup.ps1` chuẩn bị môi trường, `start.ps1` chạy Vite trên loopback, `stop.ps1` kiểm tra dấu nhận dạng rồi dừng cây PID đã ghi. Đây không phải máy chủ production. Các phần đang được phát triển ở nhánh khác không được coi là thành phần đã hoàn tất ở đây.
+`build_search_index.py --apply` lấy bài đã biên tập, chia chunks, tạo embedding `gemini-embedding-001` 768 chiều và thay index nguyên tử theo từng bài qua RPC. Cache nằm tại `data/search_index/cache/`. Mục tiêu hiện tại là 1.686 chunks; đang chạy, khoảng 10 request/phút, có thể kéo dài hơn một ngày. Sửa `lessons.content_md` sẽ xóa chunks cũ; cần đồng bộ bản biên tập và chạy lại index.
+
+Tutor tạo embedding câu hỏi, truy xuất hybrid FTS/vector theo thứ tự bài hiện tại → học phần → khóa học, rồi gọi `gemini-3.5-flash`. Khi generation trả HTTP 503, hàm retry một lần; nếu vẫn 503 thì dùng `gemini-3.5-flash-lite`. Câu trả lời tách “Theo tài liệu” và “Kiến thức bổ sung”, lọc citation `[S#]` theo nguồn server đã cung cấp. Không đủ nguồn thì nói chưa đủ tài liệu. Kiểm soát nguồn không bảo đảm mọi kết luận của model đều đúng.
+
+Quota ngày theo người/toàn hệ thống và giới hạn request đồng thời được giữ trong DB; history/usage chỉ chủ tài khoản đọc. `GEMINI_API_KEY` là Supabase function secret, không vào frontend/Vercel. Khi AI lỗi, thiếu key hoặc hết quota, người học vẫn dùng bài, quiz, thẻ và notes. Chưa có streaming; model tutor đang đặt trong mã function, còn admin chỉnh bật/tắt và giới hạn sử dụng.
+
+## Vận hành tại máy
+
+`setup.ps1`, `start.ps1`, `stop.ps1`, `Start.bat` phục vụ phát triển Windows; Vite tại loopback không phải production hosting. `data/`, tài liệu gốc, nội dung đã sinh, secrets và `.run/` được Git bỏ qua.
+
+Backup/restore dùng danh sách bảng/cột đóng; bản JSON không phải backup toàn bộ Supabase và chưa gồm nhóm, AI, video reports hoặc trạng thái khóa tài khoản. Xem [DEPLOYMENT.md](../DEPLOYMENT.md), [giới hạn](KNOWN_LIMITATIONS.md) và [bảo mật](SECURITY_REPORT.md).

@@ -1,38 +1,41 @@
 # Giới hạn đã biết
 
-Các giới hạn dưới đây áp dụng cho nhánh `codex1/ops-docs` ngày 15/12/2026.
+Cập nhật **16/12/2026**. Search, admin, nhóm, AI tutor và báo cáo video đã triển khai; các giới hạn còn lại dưới đây không có nghĩa các tính năng đó chưa tồn tại.
 
-## Nội dung và tài liệu nguồn
+## Nội dung, index và video
 
-- Clone repo công khai không có `data/`, tài liệu gốc, bản thảo hoặc lesson/quiz/thẻ đã sinh. Cài phần mềm xong chưa tự có khóa học để sử dụng.
-- Pipeline hiện dựa vào lộ trình và mười PDF học phần có cấu trúc được mong đợi. Không phải công cụ nhập mọi bộ tài liệu tùy ý. Giải nén RAR cần UnRAR tại máy.
-- Khung bài từ pipeline có thể chứa bản trích xuất nguyên trạng để biên tập, không phải bài giảng đã hoàn tất. Sync bỏ trường sư phạm của bài chưa biên tập; backup offline dùng cùng mapping đó.
-- Validator thực thi tập quy tắc schema nội bộ, kiểm tra trích dẫn và chuỗi sao chép; không thay người kiểm duyệt tính đúng, quyền sử dụng nguồn hoặc chất lượng dạy học. Không xác nhận số bài đã biên tập hiện nay từ một checkout không chứa nội dung riêng.
-- Tài liệu gốc không upload cloud hoặc phục vụ người học. Có cơ chế tải đối tượng shareable nhưng không có cầu nối trình đọc local; chủ sở hữu tự mở nguồn tại máy. Không diễn giải policy Storage là cho phép tải bản gốc lên.
+- Đã sync 180 bài v3, 180 quiz, 1.776 câu hỏi, 5.813 lựa chọn và 1.788 flashcard. Số lượng không tự chứng minh độ phủ toàn bộ tài liệu hoặc mọi đáp án đều đúng; validator không thay người duyệt nội dung.
+- Clone repo công khai không có `data/`, tài liệu gốc, bản thảo hoặc nội dung đã sinh. Project Supabase mới cần bộ nội dung riêng để đồng bộ. Repo công khai là quyết định của chủ sở hữu, thay yêu cầu repo riêng tư của spec.
+- Pipeline dựa vào lộ trình và mười PDF học phần, không phải bộ nhập mọi tài liệu tùy ý. Giải nén RAR cần UnRAR. Khung/trích xuất chưa phải bài giảng hoàn chỉnh; authoring cần bản thảo đã biên tập.
+- Bản gốc RAR/PDF không upload hoặc phát cho người học. Giao diện chỉ có tên tài liệu/trang tham chiếu; chưa có trình đọc PDF gốc trong ứng dụng. Policy Storage cho đối tượng shareable không thay quyết định này.
+- Index phục vụ tutor đang xây cho 1.686 chunks, chưa xác nhận hoàn tất. Embedding khoảng 10 request/phút, có cache/chạy tiếp và có thể kéo dài hơn một ngày. Search toàn cục `search_all` dùng FTS/trigram riêng, không bị coi là chưa hoàn thành vì index này.
+- Sửa nội dung bài sẽ xóa chunks cũ; phải cập nhật bản biên tập, sync rồi chạy lại index. Nếu chỉ sửa trong admin, sync từ bản local cũ có thể ghi đè thay đổi.
+- Video mới duyệt thử học phần 1, bài 1–3 (9 video). Lượt toàn khóa đang chạy; khoảng 95 search/ngày nên cần nhiều ngày. Đánh giá metadata/Gemini không đồng nghĩa đã xem trọn mọi video. Video YouTube có thể bị xóa, chặn nhúng hoặc không có phụ đề/tốc độ mong muốn.
 
-## Tính năng và triển khai
+## AI, quyền và trải nghiệm
 
-- Tìm kiếm toàn cục và bảng quản trị đang thuộc công việc nhánh khác, chưa hoàn thành ở đây. Lọc trong danh sách khóa học/bài không phải tìm kiếm toàn hệ thống.
-- Chưa có AI tutor, bộ tìm/xác minh video tự động hoặc nhóm thảo luận. Trình phát cần video đã được gắn và YouTube còn cho phép nhúng.
-- Chưa có xác nhận deploy Supabase/Vercel, SQL tests thực, E2E đăng nhập/học hoặc Storage thật trong worktree này. Hướng dẫn triển khai không phải nhật ký đã triển khai.
-- Auth hosted phải tắt public signup thủ công và kiểm tra lại. `invite-user` chưa có rate limiter phân tán. Timeout Auth có thể để lại mã đã claim nhưng chưa gắn user; cần quản trị đối chiếu.
-- Quiz luyện tập trả đáp án sau khi nộp; không phù hợp coi là kỳ thi cần giữ kín đáp án lâu dài.
-- Vite chạy loopback phục vụ phát triển. Các script Windows đã kiểm tra cú pháp, nhưng chưa chạy cài gói hoặc vòng mở/dừng server và browser đầy đủ. Trạng thái `.run/` hỏng hoặc PID được dùng lại khiến script dừng có chủ ý để tránh dừng nhầm; người vận hành cần kiểm tra thủ công.
-- Quy tắc Node tối thiểu là 20 theo yêu cầu dự án; dùng bản LTS còn được nhà cung cấp hỗ trợ và kiểm tra tương thích trước vận hành. Gói Python được ghim, cài đặt còn phụ thuộc wheel, mạng và hệ điều hành; lượt này không cài thêm gói.
+- Tutor cần Gemini secret và quota khả dụng. Generation HTTP 503 được retry một lần rồi fallback model lite; không bảo đảm thành công khi nhà cung cấp tiếp tục lỗi. Các chức năng học cơ bản vẫn dùng được khi AI không khả dụng.
+- Citation `[S#]` được giới hạn theo nguồn server cung cấp; không bảo đảm model suy luận đúng hoặc hết rủi ro prompt injection. Người học cần kiểm tra lại nội dung quan trọng.
+- Model tutor hiện đặt trong mã function, chưa đổi model qua admin; admin chỉnh bật/tắt và giới hạn. Chưa có streaming. Quota được giữ trước khi gọi AI; request lỗi vẫn có thể tiêu tốn lượt.
+- `invite-user` chưa có rate limiter phân tán. Auth timeout có thể giữ mã đã claim; cần đối chiếu tài khoản trước khi xử lý. Hosted public signup phải tắt đúng trong Dashboard, không chỉ trong config local.
+- Khóa/mở khóa gồm thao tác GoTrue và cập nhật profile riêng, không phải transaction chung. Cách sắp thứ tự giữ chặn truy cập khi lỗi; quản trị cần kiểm tra lại trạng thái và chạy lại thao tác nếu cần.
+- Quiz luyện tập trả đáp án sau khi nộp, không phù hợp kỳ thi cần giữ bí mật đáp án lâu dài.
+- Một số danh sách admin hiện giới hạn 1.000 hàng, chưa phân trang đầy đủ. Giới hạn này chưa loại bài trong bộ 180 bài hiện tại, nhưng cần xem lại khi dữ liệu tăng.
+- Redesign đang thực hiện ở nhánh khác. Playwright có 19 test trong 4 file; **pending re-run after the redesign**. Chưa dùng kết quả cũ để xác nhận giao diện mới. Study Planner đầy đủ, leaderboard, quiz challenge và đề xuất nâng cao chưa được xác nhận hoàn thành theo spec.
 
 ## Sao lưu và khôi phục
 
-- Backup luôn có nội dung riêng và đáp án. JSON không tự mã hóa. Chỉ `--include-personal` mới lấy dữ liệu học riêng; không có email Auth, mật khẩu, tài khoản, phiên, invitations, schema, secrets hoặc bytes tài liệu.
-- Storage manifest là dữ liệu lấy từ documents, không quét bucket và không chứng minh object tồn tại hoặc có hash đúng trên cloud.
-- REST đọc từng trang/bảng, không có transaction snapshot chung. Hoạt động đồng thời có thể gây trạng thái không nhất quán; giảm ghi khi backup.
-- Công cụ giữ toàn bộ dữ liệu JSON trong bộ nhớ và ghi từng tệp; chưa tối ưu backup rất lớn. Thư mục ghi dở không được ghi đè; chọn output mới sau khi kiểm tra lỗi.
-- Hash phát hiện hỏng tệp khi so với manifest; không bảo vệ trước người thay được cả manifest và tệp. Không khôi phục nguồn không tin cậy.
-- Restore upsert, không xóa hàng dư. Trạng thái đích sau restore có thể khác hẳn snapshot nếu đích còn dữ liệu mới. Trigger cập nhật timestamp không giữ nguyên lịch sử sửa trên hàng hiện có.
-- Tiến độ mới hơn và cập nhật cạnh tranh được bảo vệ. Các loại dữ liệu khác không có cơ chế so timestamp chung; hãy xem dry-run trước khi ghi.
-- Service role không có quyền ghi `quiz_attempts`, `quiz_answers`, `flashcard_reviews` theo migration 0004. Nếu plan có thay đổi ở đó, apply dừng trước mọi ghi. Khôi phục đầy đủ lịch sử cá nhân cần quy trình DB quản trị riêng, chưa triển khai.
-- Các Auth UUID phải tồn tại sẵn; tài khoản tạo lại cùng email có thể khác UUID. Công cụ không remap người dùng và không chạm `auth.users`.
-- Nhiều request ghi không nguyên tử xuyên bảng; lỗi mạng có thể để lại thay đổi một phần. Không retry tự động lệnh ghi. Chạy dry-run lại để đối chiếu trước khi tiếp tục.
+- JSON backup có nội dung và đáp án, không tự mã hóa. Chỉ `--include-personal` mới lấy dữ liệu học riêng. Không xuất Auth users/email/mật khẩu/phiên, invitations, schema, secrets hoặc bytes tài liệu.
+- Danh sách bảng/cột hiện chưa gồm dữ liệu nhóm, AI, video reports và `profiles.locked_at`. Không coi JSON này là backup toàn bộ Supabase.
+- Storage manifest lấy metadata từ documents, không quét bucket hoặc chứng minh object/hash thật trên cloud.
+- REST đọc từng trang/bảng không có snapshot chung; hoạt động đồng thời có thể làm backup không nhất quán. Công cụ giữ JSON trong bộ nhớ; thư mục ghi dở không được ghi đè.
+- Checksum không phải chữ ký; người sửa cả manifest và tệp có thể tính lại hash. Chỉ restore từ nguồn tin cậy.
+- Restore upsert, không xóa hàng dư; ngoài tiến độ, không có cơ chế so timestamp chung. Trigger có thể đổi timestamp trên hàng hiện có. Các request xuyên bảng không nguyên tử; lỗi có thể để lại thay đổi một phần.
+- Service role không được ghi `quiz_attempts`, `quiz_answers`, `flashcard_reviews` theo migration 0004. Nếu cần thay đổi các bảng này, apply dừng trước mọi ghi; phục hồi đầy đủ lịch sử cần quy trình DB quản trị riêng.
+- Auth UUID phải tồn tại sẵn; công cụ không tạo lại Auth hoặc remap UUID. Chưa xác nhận khôi phục đầy đủ trên cloud hoặc sau pause chỉ bằng scripts JSON.
 
-## Chạy mã ví dụ
+## Công cụ tại máy và kiểm thử
 
-Audit hook, subprocess, timeout và môi trường rút gọn là lớp hạn chế cho mã đã biên tập tin cậy. Chúng không phải sandbox mức hệ điều hành để nhận và chạy mã độc của người dùng. Chưa có quota RAM/disk ở mức OS; chỉ kiểm tra kích thước output sau chạy. Không triển khai chức năng chạy mã tùy ý dựa trên cơ chế này.
+Scripts Windows phục vụ phát triển; kiểm tra cú pháp trước đây không chứng minh mọi vòng cài đặt/mở/dừng trình duyệt đã chạy thành công. SQL tests đã chạy trên database thật trong transaction rollback, nhưng bộ SQL một kết nối và các mock không chứng minh mọi tình huống cạnh tranh nhiều kết nối hoặc mọi thao tác Storage HTTP.
+
+Validator chạy ví dụ Python bằng subprocess, audit hook, timeout và môi trường rút gọn cho mã đã biên tập tin cậy. Đây không phải sandbox OS cho mã độc tùy ý; chưa có quota RAM/disk ở mức OS. Không dùng cơ chế này để nhận mã tùy ý từ người học.

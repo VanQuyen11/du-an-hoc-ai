@@ -1,137 +1,114 @@
-# Đưa AI Study Hub lên Supabase và Vercel
+# Triển khai và vận hành AI Study Hub
 
-Hướng dẫn dành cho chủ sở hữu thao tác từ Windows PowerShell ở thư mục gốc dự án. Các bước cloud dưới đây chưa được thực thi trong worktree này. Không chạy lệnh triển khai trên dự án đang có dữ liệu nếu chưa sao lưu và kiểm tra đúng dự án đích.
+Trạng thái đã xác minh **16/12/2026**: frontend đang chạy trên Vercel, backend trên Supabase. Migrations 0001–0008 đã áp dụng vào database thật; `invite-user`, `admin-users`, `ai-tutor` đã deploy. Các lệnh dưới đây dùng để thiết lập dự án mới hoặc cập nhật có kiểm soát, không phải danh sách việc còn chưa triển khai.
 
-Supabase giữ dữ liệu và tài khoản. Edge Function là đoạn mã chạy phía máy chủ, dùng để kiểm tra mã mời và tạo tài khoản. Vercel xây dựng và phục vụ giao diện. Không dịch vụ nào trong quy trình này cần nhận tài liệu gốc.
+Vercel kết nối repo công khai `VanQuyen11/du-an-hoc-ai`, nhánh production `master`; mỗi push lên nhánh này tự redeploy. Repo công khai là quyết định của chủ sở hữu, thay yêu cầu repo riêng tư trong spec. Tài liệu gốc RAR/PDF luôn ở máy cá nhân; không upload lên Git, Vercel hoặc Supabase Storage.
 
-## 1. Chuẩn bị máy và dự án Supabase
+## Cấu hình máy và Supabase
 
-1. Chạy `setup.ps1` theo [README](README.md). Script này cài Python/frontend, không tự tạo tài khoản dịch vụ.
-2. Mở [Supabase Dashboard](https://supabase.com/dashboard), đăng ký hoặc đăng nhập, tạo organization miễn phí rồi chọn **New project**. Chọn gói Free, tên dự án và vùng gần người học. Lưu mật khẩu database vào trình quản lý mật khẩu. Đợi dự án báo sẵn sàng.
-3. Trong **Connect** hoặc **Settings → API / API Keys**, lấy Project URL, khóa `anon` và khóa `service_role` trong mục khóa legacy. Mã hiện tại sử dụng các khóa legacy này. Không thay bằng mật khẩu database, access token CLI hoặc đặt khóa quản trị vào trường `VITE_`.
-4. Điền hai biến `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` vào `frontend/.env.local` để chạy giao diện tại máy.
-5. Nếu cần sao lưu, tạo `.env` ở thư mục gốc từ `.env.example`, chỉ điền các giá trị cần dùng. Tệp này bị Git bỏ qua. Hai script backup/restore đọc `.env` tự động; script sync hiện chỉ đọc biến môi trường.
+1. Chạy `setup.ps1` theo [README](README.md) để chuẩn bị Python/frontend. Script không tạo tài khoản dịch vụ.
+2. Với môi trường mới: đăng nhập [Supabase Dashboard](https://supabase.com/dashboard), tạo project, lưu mật khẩu database riêng và chờ sẵn sàng. Với môi trường hiện có: chọn đúng project, đối chiếu lịch sử migrations trước khi ghi.
+3. Lấy Project URL và publishable key trong phần API Keys. Điền `frontend/.env.local`:
 
-| Nơi dùng | Biến | Quyền |
+   ```dotenv
+   VITE_SUPABASE_URL=https://PROJECT_REF.supabase.co
+   VITE_SUPABASE_ANON_KEY=PUBLISHABLE_KEY
+   ```
+
+   Tên biến `ANON_KEY` được giữ để tương thích mã; production dùng publishable key. Không thay bằng service role key.
+4. Trong hosted Auth, tắt đăng ký công khai; luồng đăng ký phải qua `invite-user`. Cấu hình local `enable_signup=false` không tự cập nhật hosted project. Đặt Site URL và Redirect URLs theo frontend production; thêm URL local khi cần thử luồng chuyển hướng.
+5. Áp dụng migrations, đặt Gemini secret và deploy functions theo phần Vận hành bên dưới.
+
+| Nơi dùng | Biến | Cách lưu |
 | --- | --- | --- |
-| Trình duyệt / Vercel | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Công khai; quyền dữ liệu do đăng nhập, RLS và quyền cột quyết định |
-| Python tại máy chủ sở hữu | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Quản trị, phải giữ kín |
-| Edge Function hosted | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Do môi trường Supabase cung cấp; chỉ phía máy chủ |
+| Frontend local | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | `frontend/.env.local`, bị Git bỏ qua |
+| Vercel | Chỉ hai biến `VITE_` trên | Environment Variables; publishable key công khai, RLS quyết định quyền dữ liệu |
+| Scripts tại máy | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Môi trường PowerShell hoặc `.env` riêng theo hỗ trợ của script |
+| Index / video finder tại máy | `GEMINI_API_KEY`; video cần thêm `YOUTUBE_API_KEY` | `.env` riêng ở gốc repo hoặc môi trường; không vào frontend |
+| Supabase Functions | `GEMINI_API_KEY` | Function secret; `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` do hosted runtime cung cấp |
 
-## 2. Tạo bảng bằng Supabase CLI
+Không đặt Gemini/YouTube/service role key trên Vercel. Biến `VITE_` được nhúng vào JavaScript công khai. Backup/restore, index và video finder đọc `.env` gốc; sync hiện đọc `os.environ`, cần xuất biến vào phiên PowerShell.
 
-CLI là công cụ dòng lệnh gửi migrations đến dự án. Migration là tệp SQL tạo bảng, quyền và hàm. Có thể cài CLI theo [hướng dẫn Windows chính thức](https://supabase.com/docs/guides/local-development/cli/getting-started), hoặc dùng `npx.cmd` bên dưới; lần đầu npx có thể hỏi tải CLI vào bộ nhớ đệm. Không cần thêm dependency vào dự án. Nếu đã cài CLI toàn cục, thay `npx.cmd supabase` bằng `supabase`.
+## Quản trị viên và nội dung
 
-```powershell
-npx.cmd supabase --version
-npx.cmd supabase login
-npx.cmd supabase link --project-ref MA_DU_AN
-npx.cmd supabase db push --dry-run
+Với project mới, tạo tài khoản chủ sở hữu qua **Authentication → Users → Add user**, xác nhận email theo cấu hình. Trigger tạo profile mặc định là `student`. Dùng SQL Editor quyền quản trị, thay UUID giữ chỗ:
+
+```sql
+update public.profiles set role = 'admin'
+where id = 'UUID_CHU_SO_HUU'::uuid;
+select id, role from public.profiles
+where id = 'UUID_CHU_SO_HUU'::uuid;
 ```
 
-Thay `MA_DU_AN` bằng project reference trong URL Dashboard hoặc trang cài đặt, không phải tên hiển thị. Đăng nhập CLI bằng tài khoản chủ sở hữu; nếu được hỏi mật khẩu database, nhập mật khẩu đã lưu. Worktree này có bốn migrations `202612150001` đến `202612150004`; kiểm tra danh sách trước khi chạy:
+Đăng nhập rồi mở Admin để tạo/thu hồi mã mời, quản lý người dùng và nội dung. Mã thô chỉ trả lúc tạo; chuyển cho người được mời qua kênh riêng. Không cần tạo mã bằng SQL thủ công như hướng dẫn cũ.
+
+Đã sync 180 bài v3, 180 quiz, 1.776 câu hỏi, 5.813 lựa chọn và 1.788 flashcard. Clone repo không có bộ dữ liệu này. Nếu đồng bộ từ máy chủ sở hữu, cấu hình URL và nhập service key kín trong phiên PowerShell:
 
 ```powershell
-npx.cmd supabase db push
-npx.cmd supabase migration list
-```
-
-CLI áp dụng các migration chưa chạy theo thứ tự. Không dùng `db reset` trên dữ liệu thật. Nếu lịch sử không khớp, dừng để đối chiếu, không tự đánh dấu migration đã chạy. Quy trình được mô tả trong [tài liệu migrations Supabase](https://supabase.com/docs/guides/deployment/database-migrations).
-
-Migration `202612150005_search_admin.sql` do nhánh khác phụ trách, chưa thuộc trạng thái hoàn thành ở đây. Khi tích hợp nhánh đó, cần đánh giá và kiểm tra lại trước khi triển khai.
-
-## 3. Thiết lập Auth và Edge Function
-
-Trong Supabase Dashboard, vào phần **Authentication → Sign In / Providers** hoặc mục cài đặt đăng ký tương ứng, tắt đăng ký công khai (**Allow new users to sign up**). Kiểm tra cả Email provider. `supabase/config.toml` đã tắt signup cho môi trường local, nhưng không chứng minh project hosted đã tắt. Đăng ký của ứng dụng phải đi qua `invite-user`.
-
-Trong **Authentication → URL Configuration**, đặt Site URL theo địa chỉ giao diện, ban đầu có thể là `http://127.0.0.1:5173`. Thêm địa chỉ phát triển vào Redirect URLs khi cần. Sau khi có Vercel, đổi Site URL sang URL production và cho phép URL đó.
-
-Mở **Edge Functions → Secrets** để kiểm tra môi trường. Hàm hiện chỉ cần `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY`, vốn được Supabase hosted cấp sẵn. Không chạy `secrets set` với hai tên này: tiền tố `SUPABASE_` được dành riêng. Không đẩy toàn bộ `.env` của máy lên. Nếu tương lai thêm bí mật tùy chỉnh, dùng trang Secrets hoặc `npx.cmd supabase secrets set --env-file data/private-function.env` với tệp chỉ chứa biến tùy chỉnh được yêu cầu. Nhánh này chưa cần Gemini/YouTube key. Xem [quy tắc secrets chính thức](https://supabase.com/docs/guides/functions/secrets).
-
-Triển khai đúng hàm đăng ký:
-
-```powershell
-npx.cmd supabase functions deploy invite-user --project-ref MA_DU_AN --no-verify-jwt
-```
-
-Hàm cần nhận người chưa đăng nhập nên không xác minh JWT ở gateway; mã mời được xác minh trong hàm. Cấu hình `verify_jwt=false` cũng có trong repo. Xem [hướng dẫn triển khai Edge Functions](https://supabase.com/docs/guides/functions/deploy). Không triển khai `admin-users` theo tài liệu nhánh này.
-
-## 4. Tạo quản trị viên đầu tiên và mã mời
-
-1. Vào **Authentication → Users → Add user**, tạo tài khoản của chủ sở hữu bằng email và mật khẩu mạnh. Chọn xác nhận email ngay nếu Dashboard có lựa chọn đó. Không bật lại public signup để tạo tài khoản.
-2. Sao chép UUID của tài khoản vừa tạo. Trigger tạo profile mặc định có role `student`.
-3. Vào **SQL Editor**, thay `UUID_CHU_SO_HUU` rồi chạy bằng quyền quản trị database:
-
-   ```sql
-   update public.profiles set role = 'admin'
-   where id = 'UUID_CHU_SO_HUU'::uuid;
-   select id, display_name, role from public.profiles
-   where id = 'UUID_CHU_SO_HUU'::uuid;
-   ```
-
-   Kết quả phải có đúng tài khoản của chủ sở hữu với role `admin`. Không cấp quyền bằng metadata do trình duyệt gửi.
-4. Đăng nhập ứng dụng bằng tài khoản này. Nhánh này chưa có bảng quản trị hoàn chỉnh, vì vậy tạo lời mời qua SQL Editor. Sinh mã ngẫu nhiên tại máy; lệnh sau giữ mã thô trong `data/` và chỉ in hash:
-
-   ```powershell
-   .\.venv\Scripts\python.exe -X utf8 -B -c "import hashlib,secrets; from pathlib import Path; p=Path('data/private-invite.txt'); p.parent.mkdir(parents=True,exist_ok=True); code=secrets.token_urlsafe(32); p.write_text(code,encoding='utf-8'); print(hashlib.sha256(code.encode()).hexdigest())"
-   ```
-
-   Trong SQL Editor, thay hai chỗ giữ chỗ:
-
-   ```sql
-   insert into public.invitations(code_hash, created_by, expires_at)
-   values ('HASH_VUA_IN', 'UUID_CHU_SO_HUU'::uuid, now() + interval '7 days');
-   ```
-
-5. Lấy mã thô từ tệp riêng và gửi trực tiếp cho người được mời qua kênh riêng. Không đưa mã, mật khẩu hoặc email thật vào issue/log công khai. Mỗi lần chạy lại lệnh sinh mã sẽ thay tệp mã cũ; chuyển giao mã trước khi tạo mã tiếp theo.
-
-Luồng mời có thể giữ mã ở trạng thái đã claim khi Auth bị timeout. Đối chiếu tài khoản trong Dashboard trước khi xử lý mã treo; xem [báo cáo bảo mật](docs/SECURITY_REPORT.md).
-
-## 5. Đồng bộ nội dung đã kiểm tra
-
-Chuẩn bị dữ liệu riêng theo README. Không chạy pipeline trên Vercel và không upload thư mục `data/` làm nguồn build. Trong PowerShell hiện tại, đặt URL và nhập service key qua hộp nhập kín để không lưu giá trị trực tiếp trong lịch sử lệnh:
-
-```powershell
-$env:SUPABASE_URL = 'https://MA_DU_AN.supabase.co'
-$privateKey = Read-Host 'Nhập service_role key' -AsSecureString
-$env:SUPABASE_SERVICE_ROLE_KEY = [System.Net.NetworkCredential]::new('', $privateKey).Password
+$env:SUPABASE_URL = 'https://PROJECT_REF.supabase.co'
+$syncKey = Read-Host 'Nhập service_role key' -AsSecureString
+$env:SUPABASE_SERVICE_ROLE_KEY = [System.Net.NetworkCredential]::new('', $syncKey).Password
 .\.venv\Scripts\python.exe -X utf8 -B scripts/sync_to_supabase.py --dry-run
 ```
 
-Dry-run này chạy offline, giả định đích trống nếu không có `--existing`; số inserts không phải số đo Supabase thật. Đối chiếu số lượng và validator trước khi áp dụng. Khi sẵn sàng:
+Dry-run mặc định offline, giả định đích trống; số inserts không phải số đo database thật. `--apply` đọc đích và upsert thay đổi, không xóa hàng, không đụng hoạt động cá nhân hay upload Storage. Ghi nhiều bảng không nằm trong transaction chung; nếu lỗi, kiểm tra rồi đối chiếu trước khi chạy lại. Sau khi xong, xóa biến service key khỏi phiên và đặt `$syncKey = $null`.
+
+## Cấu hình Vercel
+
+Với dự án mới, chọn **Add New → Project**, kết nối GitHub và repo được phép triển khai. Đặt:
+
+- **Root Directory:** `frontend`; **Framework Preset:** Vite.
+- **Install Command:** `npm ci`; **Build Command:** `npm run build`; **Output Directory:** `dist`.
+- **Production Branch:** `master`.
+- **Environment Variables:** chỉ `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` (publishable key).
+
+`frontend/vercel.json` đã rewrite các đường dẫn SPA về `index.html`. Sau deploy, mở trực tiếp và tải lại `/courses`, cập nhật Auth URLs, thử đăng nhập, lời mời, bài học/quiz/notes, search, nhóm và quyền admin. Giao diện đang redesign ở nhánh khác; E2E hiện **pending re-run after the redesign**.
+
+## Vận hành
+
+Chạy tại gốc repo bằng Supabase CLI đã cài hoặc `npx.cmd supabase`. Trước khi ghi, kiểm tra project đích và bản sao lưu. Với dự án hiện tại, 0001–0008 đã được áp dụng; CLI chỉ chạy migration chưa có trong lịch sử.
+
+```powershell
+npx.cmd supabase login
+npx.cmd supabase link --project-ref PROJECT_REF
+npx.cmd supabase migration list
+npx.cmd supabase db push --dry-run
+npx.cmd supabase db push
+```
+
+Không dùng `db reset` trên database thật. Nếu lịch sử lệch, đối chiếu trước khi tiếp tục. Xem [CLI db push](https://supabase.com/docs/reference/cli/supabase-db-push).
+
+Đặt Gemini secret trong Dashboard → Edge Functions → Secrets, hoặc tạo tệp riêng `data/private-function.env` chỉ chứa `GEMINI_API_KEY=GIA_TRI_BI_MAT` rồi gửi bằng CLI. Không gửi toàn bộ `.env` gốc; không đặt lại các biến `SUPABASE_` được runtime cấp sẵn. Xem [quản lý secrets](https://supabase.com/docs/guides/functions/secrets).
+
+```powershell
+npx.cmd supabase secrets set --env-file data/private-function.env
+npx.cmd supabase functions deploy invite-user --project-ref PROJECT_REF --no-verify-jwt
+npx.cmd supabase functions deploy admin-users --project-ref PROJECT_REF --no-verify-jwt
+npx.cmd supabase functions deploy ai-tutor --project-ref PROJECT_REF --no-verify-jwt
+```
+
+`verify_jwt=false` cũng có trong `supabase/config.toml`. `invite-user` nhận người chưa đăng nhập và kiểm tra mã; `admin-users` và `ai-tutor` tự kiểm tra JWT qua Auth trong hàm, rồi kiểm tra profile/quyền. Tắt gateway JWT không bỏ các bước này. Xem [deploy Functions](https://supabase.com/docs/guides/functions/deploy).
+
+Sau khi cấu hình credentials riêng và kiểm tra nội dung, chạy các tác vụ cần thiết:
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 -B scripts/sync_to_supabase.py --apply
-Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY
-$privateKey = $null
+.\.venv\Scripts\python.exe -X utf8 -B scripts/build_search_index.py --apply
+.\.venv\Scripts\python.exe -X utf8 -B scripts/find_videos.py
+.\.venv\Scripts\python.exe -X utf8 -B scripts/validate_videos.py --dry-run
+.\.venv\Scripts\python.exe -X utf8 -B scripts/sync_to_supabase.py --dry-run
 ```
 
-`--apply` đọc dữ liệu đích và chỉ upsert phần thay đổi, không xóa hàng, không đụng dữ liệu cá nhân, không tải tệp lên Storage. Giao diện mới đọc được nội dung sau bước này. Nếu lỗi giữa chừng, kiểm tra lỗi rồi chạy lại; nhiều bảng không nằm trong một transaction chung. Lệnh `--apply` chưa được chạy với Supabase thật trong worktree này.
+Index đang xây 1.686 chunks, dùng `gemini-embedding-001` 768 chiều, khoảng 10 request/phút; cache `data/search_index/cache/` cho phép chạy tiếp, có thể quá một ngày. Sync bài trước index; sửa `content_md` sẽ vô hiệu chunks cũ. Nếu sửa bài trong admin, cần cập nhật bản biên tập tại máy trước khi sync/index để tránh ghi đè bằng bản cũ.
 
-## 6. Đưa giao diện lên Vercel
+Finder dùng YouTube Data API + Gemini, cache `data/videos/cache/`, ghi `data/processed/videos.json` và sinh lại `docs/VIDEO_REPORT.md`. Khoảng 95 search/ngày nên tìm toàn khóa cần nhiều ngày. Chỉ học phần 1, bài 1–3 (9 video) đã duyệt; lượt toàn khóa đang chạy. Sau khi duyệt kết quả và dry-run, chạy lại sync với `--apply` để cập nhật video. Các lệnh này là hướng dẫn vận hành tại máy chủ sở hữu; không chạy pipeline trên Vercel.
 
-1. Đăng nhập [Vercel](https://vercel.com/), chọn **Add New → Project**, kết nối GitHub và chọn repo. Chỉ triển khai phiên bản đã được chủ sở hữu duyệt; tài liệu này không tự commit/push/publish.
-2. Đặt **Root Directory** là `frontend`, **Framework Preset** là Vite, **Build Command** là `npm run build`, **Output Directory** là `dist`, bước cài đặt là `npm ci`.
-3. Thêm đúng hai biến `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` cho môi trường cần dùng. Giá trị là URL và anon key của dự án đã tạo. Không thêm service key, `.env` gốc hoặc biến AI chưa sử dụng. Biến `VITE_` được nhúng vào JavaScript công khai.
-4. Chọn **Deploy**, xem log build. `frontend/vercel.json` đã có quy tắc đưa đường dẫn SPA về `index.html`; mở trực tiếp `/courses` và tải lại trang để kiểm tra. Cấu hình Vite/SPA được giải thích trong [tài liệu Vercel](https://vercel.com/docs/frameworks/frontend/vite).
-5. Cập nhật Auth Site URL và Redirect URLs theo URL HTTPS nhận được. Thử đăng nhập, mã mời mới, đọc bài, làm quiz, tạo ghi chú và đăng xuất bằng tài khoản kiểm thử. Kiểm tra tài khoản A không thấy ghi chú/tiến độ của B.
-6. Sau khi đổi biến `VITE_`, triển khai lại để build dùng giá trị mới. Chưa có E2E hoặc xác nhận production trong nhánh này.
+Vercel tự redeploy khi có push được phép lên `master`; cũng có thể chọn **Redeploy** trong Dashboard. Sau đổi biến `VITE_`, cần build/deploy lại để nhận giá trị mới. Deploy frontend không áp dụng migrations hoặc triển khai lại Functions.
 
-## 7. Hạn mức miễn phí và dự án bị tạm dừng
+## Sao lưu và xử lý sự cố
 
-Theo [bảng giá Supabase](https://supabase.com/pricing) được đối chiếu ngày 15/12/2026, gói Free nêu 500 MB database, 1 GB file storage, 5 GB egress và 5 GB cached egress, 50.000 người dùng hoạt động mỗi tháng và tối đa hai dự án hoạt động. Theo dõi thêm số lượt gọi Edge Functions, dung lượng index, lịch sử quiz/review và tăng trưởng ghi chú trong trang Usage. Đây là hạn mức dịch vụ có thể đổi; kiểm tra Dashboard trước khi mời nhiều người học. Không coi giới hạn bucket 50 MiB/tệp trong migration là hạn mức gói.
+`backup_data.py` xuất vào `data/backups/`; `--include-personal` mới lấy dữ liệu học riêng. Backup luôn có nội dung/đáp án, không tự mã hóa. `restore_data.py` mặc định dry-run, `--apply` mới ghi; không xóa hàng dư và giữ tiến độ mới hơn.
 
-Vercel Hobby dành cho dự án cá nhân phi thương mại; theo dõi lưu lượng, số build và giới hạn tài nguyên trong Dashboard. Chạm giới hạn có thể khiến phải chờ kỳ sử dụng tiếp theo; kiểm tra [điều kiện Hobby](https://vercel.com/docs/plans/hobby) và [giới hạn hiện hành](https://vercel.com/docs/limits) trước khi vận hành lâu dài.
+JSON backup chưa gồm nhóm, AI, video reports, `profiles.locked_at`, Auth users, invitations, schema, secrets hoặc bytes tài liệu. Migration 0004 chặn service role ghi lịch sử quiz/review; script dừng trước ghi nếu cần thay đổi các bảng đó. Chưa xác nhận khôi phục toàn bộ cloud bằng công cụ này. Xem [hướng dẫn backup/restore](docs/BACKUP_RESTORE.md) và [giới hạn hiện tại](docs/KNOWN_LIMITATIONS.md).
 
-Supabase Free có thể bị pause khi ít hoạt động trong bảy ngày. Khi ứng dụng không kết nối được:
-
-1. Mở Dashboard, chọn đúng organization và project, tìm trạng thái paused.
-2. Chọn **Resume project**, xác nhận và đợi database/API trở lại sẵn sàng. Kiểm tra lại đăng nhập và dữ liệu; không cần tự tạo lại bảng chỉ vì pause.
-3. Nếu không resume được, xem thông báo dịch vụ và liên hệ hỗ trợ. Tài liệu hiện nêu cửa sổ khôi phục một năm sau khi pause; kiểm tra lại [chính sách pausing](https://supabase.com/docs/guides/platform/free-project-pausing) khi gặp sự cố.
-4. Nếu phải tạo project mới, chạy migrations và khôi phục nội dung từ bản sao riêng. Tài khoản Auth, mật khẩu và toàn bộ dữ liệu cá nhân không được tái tạo đầy đủ bởi script JSON; xử lý theo giới hạn ở dưới. Cập nhật khóa/URL frontend và redeploy nếu đổi project.
-
-## Sao lưu và khôi phục
-
-Xem [hướng dẫn có lệnh đã kiểm thử ngoại tuyến](docs/BACKUP_RESTORE.md). Backup nằm trong `data/backups/<thời-gian-UTC>/`, chứa đáp án quiz nên luôn riêng tư. Mặc định không có dữ liệu cá nhân. Chạy `backup_data.py --include-personal` để lấy thêm dữ liệu học; backup không có email Auth, mật khẩu hay tệp nguồn.
-
-`restore_data.py` mặc định chỉ xem trước; `--apply` mới ghi, không xóa hàng và không ghi đè tiến độ mới hơn. Migration 0004 chặn service role ghi `quiz_attempts`, `quiz_answers`, `flashcard_reviews`; nếu ba bảng này cần thay đổi, script dừng trước khi ghi bất cứ bảng nào. Khôi phục trọn vẹn lịch sử cá nhân cần quy trình quản trị database riêng, chưa được triển khai trong phạm vi nhánh này.
+Theo dõi Usage của Supabase, Vercel và Gemini; tốc độ nêu trên là điều kiện của lượt chạy hiện tại, không phải cam kết hạn mức miễn phí cố định. Nếu Supabase bị pause, resume trong Dashboard rồi kiểm tra Auth/API/dữ liệu. Nếu phải tạo project mới, áp dụng migrations, xử lý Auth và phần dữ liệu chưa nằm trong JSON riêng, cập nhật frontend env/secrets và redeploy. Không khẳng định khôi phục thành công trước khi kiểm tra thực tế.
