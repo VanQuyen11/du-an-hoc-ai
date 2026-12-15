@@ -9,3 +9,8 @@ dist/
 .env
 .env.*
 !.env.example
+docs/CONTENT_INVENTORY.md
+docs/DATA_ANALYSIS.md
+docs/COURSE_STRUCTURE.md
+docs/CONTENT_COVERAGE.md
+prompt.txt
