@@ -17,6 +17,7 @@ import {
   type YTPlayer,
 } from '@/features/videos/youtubeApi'
 import type { LessonVideoWithDetails } from '@/types/database'
+import { VideoReportForm } from './VideoReportForm'
 
 export const VIDEO_SAVE_INTERVAL_MS = 15_000
 
@@ -70,6 +71,10 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
     const [selectedIndex, setSelectedIndex] = useState(0)
     const [isLoaded, setIsLoaded] = useState(false)
     const [playerError, setPlayerError] = useState<string | null>(null)
+    const [playbackRates, setPlaybackRates] = useState<number[]>([])
+    const [playbackRate, setPlaybackRate] = useState(1)
+    const [captionTrack, setCaptionTrack] = useState<Record<string, unknown> | null>(null)
+    const [captionsEnabled, setCaptionsEnabled] = useState(false)
 
     const containerRef = useRef<HTMLDivElement | null>(null)
     const playerRef = useRef<YTPlayer | null>(null)
@@ -91,6 +96,20 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
     const activeVideoId = activeEntry?.video.id ?? ''
     const activeYoutubeId = activeEntry?.video.youtube_id ?? ''
     const isPrimarySelected = activeEntry?.role === 'primary' || selectedIndex === 0
+
+    const syncPlayerControls = useCallback((player: YTPlayer) => {
+      setPlaybackRates(player.getAvailablePlaybackRates?.().filter((rate) => rate >= 0.75 && rate <= 2) ?? [])
+      setPlaybackRate(player.getPlaybackRate?.() ?? 1)
+      const tracks = player.getOption?.('captions', 'tracklist')
+      const track = player.getOption?.('captions', 'track')
+      if (Array.isArray(tracks) && tracks.length > 0 && player.setOption) {
+        setCaptionTrack(tracks[0] as Record<string, unknown>)
+        setCaptionsEnabled(Boolean(track && typeof track === 'object' && Object.keys(track).length > 0))
+      } else {
+        setCaptionTrack(null)
+        setCaptionsEnabled(false)
+      }
+    }, [])
 
     const clearSaveInterval = useCallback(() => {
       if (intervalRef.current !== null) {
@@ -153,6 +172,8 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
       setSelectedIndex(0)
       setIsLoaded(false)
       setPlayerError(null)
+      setPlaybackRates([])
+      setCaptionTrack(null)
       pendingStartSecondsRef.current = null
     }, [videos])
 
@@ -211,6 +232,7 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
               autoplay: 0,
               rel: 0,
               modestbranding: 1,
+              cc_load_policy: 1,
               ...(startSeconds > 0 ? { start: startSeconds } : {}),
             },
             events: {
@@ -219,6 +241,7 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
                   return
                 }
                 isPlayerActiveRef.current = true
+                syncPlayerControls(event.target)
                 if (startSeconds > 0) {
                   latestSecondRef.current = startSeconds
                   if (pendingStart !== null && typeof event.target.seekTo === 'function') {
@@ -232,6 +255,7 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
                 }
                 isPlayerActiveRef.current = true
                 if (event.data === YT_PLAYER_STATE.PLAYING) {
+                  syncPlayerControls(event.target)
                   onPlayRef.current?.()
                   startPeriodicSave()
                 } else if (
@@ -248,6 +272,12 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
                 }
                 clearSaveInterval()
                 setPlayerError(getYouTubeErrorMessage(event.data))
+              },
+              onApiChange: (event) => {
+                if (!cancelled) syncPlayerControls(event.target)
+              },
+              onPlaybackRateChange: (event) => {
+                if (!cancelled) setPlaybackRate(event.data)
               },
             },
           })
@@ -285,6 +315,7 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
       isLoaded,
       isPrimarySelected,
       startPeriodicSave,
+      syncPlayerControls,
     ])
 
     useEffect(() => {
@@ -317,6 +348,8 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
       video.status === 'unavailable'
         ? 'Video có thể đã bị gỡ hoặc bị tắt quyền nhúng. Bạn có thể mở liên kết gốc trên YouTube.'
         : playerError
+    const nextVerifiedIndex = validVideos.findIndex((entry, index) => index > selectedIndex && entry.video.status === 'verified')
+    const fallbackIndex = nextVerifiedIndex >= 0 ? nextVerifiedIndex : validVideos.findIndex((entry, index) => index !== selectedIndex && entry.video.status === 'verified')
 
     const handleActivate = () => {
       setPlayerError(null)
@@ -333,6 +366,10 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
       setIsLoaded(false)
       setPlayerError(null)
       pendingStartSecondsRef.current = null
+      setPlaybackRates([])
+      setPlaybackRate(1)
+      setCaptionTrack(null)
+      setCaptionsEnabled(false)
     }
 
     return (
@@ -395,6 +432,9 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </a>
             </Button>
+            {fallbackIndex >= 0 && <Button variant="secondary" size="sm" className="mt-2" onClick={() => handleSelectVideo(fallbackIndex)}>
+              Xem video đã xác minh tiếp theo: {validVideos[fallbackIndex].video.title}
+            </Button>}
           </div>
         ) : (
           <div className="relative aspect-video w-full overflow-hidden rounded-md border border-border bg-muted">
@@ -431,6 +471,23 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
             )}
           </div>
         )}
+
+        {isLoaded && !unavailableMessage && <div className="flex flex-wrap items-center gap-3">
+          {playbackRates.length > 0 && <label className="flex items-center gap-2 text-sm">Tốc độ phát
+            <select aria-label="Tốc độ phát" className="rounded-md border bg-background p-1.5" value={playbackRate} onChange={(event) => {
+              const rate = Number(event.target.value)
+              if (playbackRates.includes(rate)) playerRef.current?.setPlaybackRate?.(rate)
+            }}>
+              {playbackRates.map((rate) => <option key={rate} value={rate}>{rate}×</option>)}
+            </select>
+          </label>}
+          {captionTrack && <Button type="button" variant="outline" size="sm" aria-pressed={captionsEnabled} onClick={() => {
+            playerRef.current?.setOption?.('captions', 'track', captionsEnabled ? {} : captionTrack)
+            setCaptionsEnabled(!captionsEnabled)
+          }}>{captionsEnabled ? 'Tắt phụ đề' : 'Bật phụ đề'}</Button>}
+        </div>}
+
+        <VideoReportForm key={`${activeEntry.lesson_id}:${video.id}`} videoId={video.id} lessonId={activeEntry.lesson_id} />
 
         {reason ? (
           <p className="text-xs text-muted-foreground">Lý do đề xuất: {reason}</p>

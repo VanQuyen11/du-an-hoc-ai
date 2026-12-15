@@ -1,5 +1,6 @@
 import type { AdminInvitation, AdminOverview, AdminUser, CreatedInvitation, SearchResult } from './search-admin'
 import type { GroupFunctions, GroupTables } from './groups'
+import type { VideoReportTables } from './video-reports'
 
 export type UserRole = 'admin' | 'student'
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced'
@@ -211,7 +212,7 @@ export type SubmitQuizAttemptResult = {
 
 export type Database = {
   public: {
-    Tables: GroupTables & {
+    Tables: GroupTables & VideoReportTables & {
       profiles: {
         Row: ProfileRow
         Insert: {

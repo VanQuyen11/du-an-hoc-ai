@@ -62,10 +62,35 @@ export async function changeUserLock(input: z.input<typeof userActionSchema>): P
   const { data, error } = await requireSupabaseClient().functions.invoke('admin-users', { body })
   if (error || data?.ok !== true) throw new Error('Không cập nhật được tài khoản. Hãy tải lại danh sách và thử lại.')
 }
-export async function fetchAdminLessons(): Promise<LessonRow[]> {
+export type AdminLessonListItem = Pick<LessonRow, 'id' | 'module_id' | 'slug' | 'title' | 'position'> & {
+  module: { title: string; position: number } | null
+}
+
+export function groupAdminLessons(lessons: AdminLessonListItem[]) {
+  const groups = new Map<string, { id: string; title: string; position: number; lessons: AdminLessonListItem[] }>()
+  for (const lesson of lessons) {
+    const group = groups.get(lesson.module_id) ?? {
+      id: lesson.module_id, title: lesson.module?.title ?? 'Học phần khác', position: lesson.module?.position ?? 0, lessons: [],
+    }
+    group.lessons.push(lesson)
+    groups.set(group.id, group)
+  }
+  return [...groups.values()].sort((a, b) => a.position - b.position || a.title.localeCompare(b.title, 'vi'))
+    .map((group) => ({ ...group, lessons: group.lessons.sort((a, b) => a.position - b.position || a.slug.localeCompare(b.slug)) }))
+}
+
+export async function fetchAdminLessons(): Promise<AdminLessonListItem[]> {
   return ensure(await requireSupabaseClient().from('lessons')
+    .select('id, module_id, slug, title, position, module:modules(title, position)')
+    .order('position').limit(1000)) ?? []
+}
+export async function fetchAdminLesson(id: string): Promise<LessonRow> {
+  const lessonId = uuid.parse(id)
+  const data = ensure(await requireSupabaseClient().from('lessons')
     .select('id, module_id, slug, title, summary, content_md, objectives, prerequisites, key_takeaways, estimated_minutes, difficulty, position')
-    .order('title').limit(1000)) ?? []
+    .eq('id', lessonId).single())
+  if (!data) throw new Error('Bài học không tồn tại.')
+  return data
 }
 export async function saveLesson(input: z.input<typeof lessonEditSchema>): Promise<void> {
   const { id, ...fields } = lessonEditSchema.parse(input)

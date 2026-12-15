@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { fetchAdminLessons, fetchAdminVideos, fetchVideoLinks, saveVideo, setVideoAttachment } from '@/services/admin'
+import { fetchAdminLessons, fetchAdminVideos, fetchVideoLinks, groupAdminLessons, saveVideo, setVideoAttachment } from '@/services/admin'
+import { fetchOpenVideoReports, resolveVideoReport, setVideoUnavailable, videoReportReasons } from '@/services/videoReports'
 import type { VideoRow } from '@/types/database'
 import { useAdminMutation, useAdminQuery } from './useAdmin'
 import { AdminFeedback } from './AdminFeedback'
@@ -36,10 +37,40 @@ function VideoAttachments({ videoId }: { videoId: string }) {
     <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); mutation.mutate({ lessonId, videoId, attached: true }) }}>
       <select aria-label="Bài học để gắn video" required className="min-w-0 flex-1 rounded-md border bg-background p-2" value={lessonId} onChange={(event) => setLessonId(event.target.value)}>
         <option value="">Chọn bài học</option>
-        {lessons.data?.filter((lesson) => !attached.some((link) => link.lesson_id === lesson.id)).map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+        {groupAdminLessons(lessons.data?.filter((lesson) => !attached.some((link) => link.lesson_id === lesson.id)) ?? []).map((group) =>
+          <optgroup key={group.id} label={group.title}>{group.lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}</optgroup>)}
       </select>
       <Button type="submit" disabled={!lessonId || mutation.isPending || links.isPending || links.isError}>Gắn vào bài học</Button>
     </form>
+  </section>
+}
+
+function VideoReports({ videos }: { videos: VideoRow[] }) {
+  const query = useAdminQuery('video-reports', fetchOpenVideoReports)
+  const lessons = useAdminQuery('lessons', fetchAdminLessons)
+  const resolve = useAdminMutation(resolveVideoReport)
+  const unavailable = useAdminMutation(setVideoUnavailable)
+  const videoIds = [...new Set(query.data?.map((report) => report.video_id) ?? [])]
+  return <section className="space-y-3 rounded-md border p-4" aria-label="Báo cáo video lỗi">
+    <h2 className="font-semibold">Báo cáo video lỗi chưa xử lý ({query.data?.length ?? 0})</h2>
+    <AdminFeedback query={query} />
+    {query.data?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có báo cáo đang mở.</p>}
+    {videoIds.map((videoId) => {
+      const video = videos.find((item) => item.id === videoId)
+      const reports = query.data?.filter((report) => report.video_id === videoId) ?? []
+      return <div key={videoId} className="space-y-2 rounded-md border p-3">
+        <h3 className="font-medium">{video?.title ?? videoId} ({reports.length})</h3>
+        <Button variant="outline" size="sm" disabled={unavailable.isPending || video?.status === 'unavailable'} onClick={() => unavailable.mutate(videoId)}>
+          {video?.status === 'unavailable' ? 'Video không khả dụng' : 'Đặt video không khả dụng'}
+        </Button>
+        <ul className="space-y-2">{reports.map((report) => <li key={report.id} className="space-y-1 text-sm">
+          <p>{videoReportReasons[report.reason]}</p>
+          {report.comment && <p className="whitespace-pre-wrap break-words">{report.comment}</p>}
+          <p className="text-xs text-muted-foreground">Bài học: {lessons.data?.find((lesson) => lesson.id === report.lesson_id)?.title ?? 'Đang tải tên bài học...'} · {new Date(report.created_at).toLocaleString('vi-VN')}</p>
+          <Button variant="outline" size="sm" disabled={resolve.isPending} onClick={() => resolve.mutate(report.id)}>Đánh dấu đã xử lý</Button>
+        </li>)}</ul>
+      </div>
+    })}
   </section>
 }
 
@@ -49,6 +80,7 @@ export function VideosTab() {
   const selected = query.data?.find((video) => video.id === selectedId)
   return <div className="space-y-4">
     <AdminFeedback query={query} />
+    <VideoReports videos={query.data ?? []} />
     <select aria-label="Chọn video" className="w-full rounded-md border bg-background p-2" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
       <option value="">Thêm video mới</option>{query.data?.map((video) => <option key={video.id} value={video.id}>{video.title}</option>)}
     </select>
