@@ -2,13 +2,21 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
+import uuid
 
 from validate_content import ROOT, read_json, validate_module
+
+
+NAMESPACE = uuid.UUID("ff37a493-6531-4885-8396-122e1b0ccca2")
+YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+VIDEO_STATUSES = {"verified", "unverified", "unavailable"}
+VIDEO_ROLES = {"primary", "supplementary"}
 
 
 COLUMNS = {
@@ -32,10 +40,27 @@ def source_columns(source):
     return {"source_document_id": source["document_id"], "page_start": source["page_start"], "page_end": source["page_end"]}
 
 
-def build_mapping(manifest, authored):
+def stable_video_id(youtube_id):
+    return str(uuid.uuid5(NAMESPACE, "video:" + youtube_id))
+
+
+def _merge_video_row(existing_row, incoming_row):
+    if existing_row["status"] == "unavailable":
+        return existing_row
+    if incoming_row["status"] == "unavailable":
+        existing_row.update(incoming_row)
+        return existing_row
+    if incoming_row["status"] == "verified":
+        if existing_row["status"] != "verified" or (incoming_row.get("verified_at") or "") > (existing_row.get("verified_at") or ""):
+            existing_row.update(incoming_row)
+    return existing_row
+
+
+def build_mapping(manifest, authored, video_catalog=None):
     mapping = {table: [] for table in COLUMNS}
     index = {lesson["id"]: lesson for lesson in authored}
-    if len(index) != len(authored) or set(index) - {l["id"] for l in manifest["lessons"]}:
+    manifest_lesson_ids = {l["id"] for l in manifest["lessons"]}
+    if len(index) != len(authored) or set(index) - manifest_lesson_ids:
         raise ValueError("Duplicate or unknown authored lessons")
     for table in ("courses", "modules", "documents", "lessons", "lesson_sources", "videos", "lesson_videos"):
         allowed = COLUMNS[table].split()
@@ -48,6 +73,65 @@ def build_mapping(manifest, authored):
             if table == "documents":
                 value["shareable"] = False
             mapping[table].append(value)
+    if video_catalog is not None:
+        if not isinstance(video_catalog, dict) or not isinstance(video_catalog.get("lessons", []), list):
+            raise ValueError("Invalid videos catalog")
+        videos_by_id = {row["id"]: row for row in mapping["videos"]}
+        youtube_to_id = {row["youtube_id"]: row["id"] for row in mapping["videos"]}
+        for entry in video_catalog.get("lessons", []):
+            if not isinstance(entry, dict):
+                raise ValueError("Invalid lesson entry in videos catalog")
+            lesson_id = entry.get("lesson_id")
+            if lesson_id not in manifest_lesson_ids:
+                raise ValueError(f"Unknown lesson_id in videos catalog: {lesson_id}")
+            for video in entry.get("videos", []):
+                if not isinstance(video, dict):
+                    raise ValueError("Invalid video entry in videos catalog")
+                youtube_id = video.get("youtube_id")
+                if not isinstance(youtube_id, str) or not YOUTUBE_ID_RE.match(youtube_id):
+                    raise ValueError(f"Invalid youtube_id: {youtube_id}")
+                title = video.get("title")
+                if not isinstance(title, str) or not title.strip():
+                    raise ValueError(f"Missing title for video: {youtube_id}")
+                status = video.get("status", "unverified")
+                if status not in VIDEO_STATUSES:
+                    raise ValueError(f"Invalid video status for {youtube_id}: {status}")
+                verified_at = video.get("verified_at")
+                if status == "verified" and (not isinstance(verified_at, str) or not verified_at.strip()):
+                    raise ValueError(f"Verified video requires verified_at: {youtube_id}")
+                duration_seconds = video.get("duration_seconds")
+                if duration_seconds is not None and (type(duration_seconds) is not int or duration_seconds < 0):
+                    raise ValueError(f"Invalid duration_seconds for video: {youtube_id}")
+                role = video.get("role")
+                if role not in VIDEO_ROLES:
+                    raise ValueError(f"Invalid video role for {youtube_id}: {role}")
+                score = video.get("score")
+                if score is not None and (isinstance(score, bool) or not isinstance(score, (int, float))):
+                    raise ValueError(f"Invalid video score for {youtube_id}")
+                video_id = youtube_to_id.get(youtube_id) or stable_video_id(youtube_id)
+                video_row = {
+                    "id": video_id,
+                    "youtube_id": youtube_id,
+                    "title": title,
+                    "channel": video.get("channel"),
+                    "duration_seconds": duration_seconds,
+                    "language": video.get("language"),
+                    "status": status,
+                    "verified_at": verified_at,
+                }
+                if video_id in videos_by_id:
+                    _merge_video_row(videos_by_id[video_id], video_row)
+                else:
+                    videos_by_id[video_id] = video_row
+                    youtube_to_id[youtube_id] = video_id
+                    mapping["videos"].append(video_row)
+                mapping["lesson_videos"].append({
+                    "lesson_id": lesson_id,
+                    "video_id": video_id,
+                    "role": role,
+                    "score": score,
+                    "reason": video.get("reason"),
+                })
     for lesson in authored:
         quiz = lesson["quiz"]
         if quiz["questions"]:
@@ -61,6 +145,26 @@ def build_mapping(manifest, authored):
         for card in lesson["flashcards"]:
             mapping["flashcards"].append({k: card[k] for k in ("id", "front", "back")} | {
                 "lesson_id": lesson["id"], "owner_id": None, **source_columns(card["source"])})
+    seen_youtube_ids = set()
+    for row in mapping["videos"]:
+        youtube_id = row.get("youtube_id")
+        if not isinstance(youtube_id, str) or not YOUTUBE_ID_RE.match(youtube_id):
+            raise ValueError(f"Invalid youtube_id in videos: {youtube_id}")
+        if youtube_id in seen_youtube_ids:
+            raise ValueError(f"Duplicate youtube_id in videos: {youtube_id}")
+        seen_youtube_ids.add(youtube_id)
+        if row.get("status") not in VIDEO_STATUSES:
+            raise ValueError(f"Invalid status in videos: {row.get('status')}")
+        if row["status"] == "verified" and not row.get("verified_at"):
+            raise ValueError(f"Verified video requires verified_at: {youtube_id}")
+    primaries = set()
+    for row in mapping["lesson_videos"]:
+        if row.get("role") not in VIDEO_ROLES:
+            raise ValueError(f"Invalid role in lesson_videos: {row.get('role')}")
+        if row["role"] == "primary":
+            if row["lesson_id"] in primaries:
+                raise ValueError(f"Multiple primary videos for lesson {row['lesson_id']}")
+            primaries.add(row["lesson_id"])
     for table, rows in mapping.items():
         if any(set(row) - set(COLUMNS[table].split()) for row in rows):
             raise ValueError(f"Unknown columns in {table}")
@@ -88,6 +192,17 @@ def plan_sync(mapping, existing):
             if action != "unchanged":
                 changes.append(row)
         plan[table] = {**counts, "rows": changes}
+    if "lesson_videos" in mapping:
+        merged_links = {tuple(row[k] for k in KEYS["lesson_videos"]): row for row in existing.get("lesson_videos", [])}
+        for row in mapping["lesson_videos"]:
+            key = tuple(row[k] for k in KEYS["lesson_videos"])
+            merged_links[key] = {**merged_links.get(key, {}), **row}
+        primaries = set()
+        for row in merged_links.values():
+            if row.get("role") == "primary":
+                if row["lesson_id"] in primaries:
+                    raise ValueError(f"Multiple primary videos for lesson {row['lesson_id']}")
+                primaries.add(row["lesson_id"])
     return plan
 
 
@@ -167,6 +282,19 @@ class SupabaseRest:
                     if not isinstance(changed, list) or len(changed) != 1:
                         raise RuntimeError("Shared flashcard changed ownership; stopped without editing personal card")
                 continue
+            if table == "lesson_videos":
+                for role_rows in (
+                    [row for row in entry["rows"] if row.get("role") != "primary"],
+                    [row for row in entry["rows"] if row.get("role") == "primary"],
+                ):
+                    groups = {}
+                    for row in role_rows:
+                        groups.setdefault(tuple(sorted(row)), []).append(row)
+                    for rows in groups.values():
+                        for batch in batch_rows(rows):
+                            self.request(table, {"on_conflict": ",".join(KEYS[table])}, "POST", batch,
+                                         {"Prefer": "resolution=merge-duplicates,return=minimal"})
+                continue
             groups = {}
             for row in entry["rows"]:
                 groups.setdefault(tuple(sorted(row)), []).append(row)
@@ -197,7 +325,11 @@ def main():
     if errors:
         raise ValueError("Content validation failed: " + "; ".join(errors))
     manifest = read_json(args.root / "data/processed/courses.json")
-    mapping = build_mapping(manifest, authored)
+    videos_path = args.root / "data/processed/videos.json"
+    if videos_path.is_file():
+        mapping = build_mapping(manifest, authored, read_json(videos_path))
+    else:
+        mapping = build_mapping(manifest, authored)
     client = None
     if args.apply:
         url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
