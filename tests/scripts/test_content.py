@@ -1,6 +1,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import shutil
 import sys
 import uuid
 
@@ -240,7 +241,7 @@ def test_sync_refuses_personal_card_collision_and_forbidden_tables(content_fixtu
 def test_default_cli_is_offline_dry_run(content_fixture, monkeypatch, capsys):
     import sync_to_supabase as sync
     lesson, manifest, _ = content_fixture
-    monkeypatch.setattr(sync, "validate_pilot", lambda _: ([], []))
+    monkeypatch.setattr(sync, "validate_module", lambda *_a, **_k: ([], []))
     monkeypatch.setattr(sync, "read_json", lambda _: manifest)
     monkeypatch.setattr(sync, "build_mapping", lambda *_: {"courses": manifest["courses"]})
     monkeypatch.setattr(sys, "argv", ["sync_to_supabase.py"])
@@ -249,9 +250,84 @@ def test_default_cli_is_offline_dry_run(content_fixture, monkeypatch, capsys):
     assert "DRY RUN: offline" in capsys.readouterr().out
 
 
+@pytest.fixture
+def sync_modules_fixture(content_fixture):
+    base = Path(__file__).resolve().parents[2] / "data/test_runs"
+    root = base / uuid.uuid4().hex
+    lesson, manifest, extracted = content_fixture
+    manifest["modules"].append({**manifest["modules"][0], "id": uid("module7"), "position": 7, "slug": "module7"})
+    authored = [lesson]
+    for position, slug in enumerate(("second", "third"), 1):
+        sibling = deepcopy(lesson)
+        sibling.update(id=uid(slug), module_id=uid("module7"), slug=slug, title=slug.title(), position=position)
+        sibling["quiz"]["id"] = uid(slug + "quiz")
+        for i, question in enumerate(sibling["quiz"]["questions"]):
+            question["id"] = uid(f"{slug}q{i}")
+            for j, option in enumerate(question["options"]):
+                option["id"] = uid(f"{slug}q{i}o{j}")
+        for i, card in enumerate(sibling["flashcards"]):
+            card["id"] = uid(f"{slug}card{i}")
+        authored.append(sibling)
+        manifest["lessons"].append({k: deepcopy(sibling[k]) for k in manifest["lessons"][0]})
+        manifest["lesson_sources"].append({"lesson_id": sibling["id"], **sibling["sources"][0]})
+    manifest["lessons"].append({**manifest["lessons"][-1], "id": uid("unauthored"), "slug": "unauthored", "position": 3})
+    values = [("data/processed/courses.json", manifest)]
+    values.extend((f"data/extracted/{doc_id}.json", value) for doc_id, value in extracted.items())
+    values.extend((f"data/processed/content/module-{1 if i == 0 else 7:02d}/{value['slug']}.json", value)
+                  for i, value in enumerate(authored))
+    for relative, value in values:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+    (root / "data/processed/content/module-09").mkdir()
+    try:
+        yield root, authored
+    finally:
+        if root.resolve().is_relative_to(base.resolve()):
+            shutil.rmtree(root)
+
+
+def test_sync_maps_and_validates_all_authored_modules_once(sync_modules_fixture, monkeypatch):
+    import sync_to_supabase as sync
+    root, authored = sync_modules_fixture
+    validate = sync.validate_module
+    calls = []
+    def validate_once(*args, **kwargs):
+        calls.append((args[1], kwargs["lesson_slugs"], kwargs["strict"]))
+        return validate(*args, **kwargs)
+    monkeypatch.setattr(sync, "validate_module", validate_once)
+    monkeypatch.setattr(sync, "urlopen", lambda *_a, **_k: pytest.fail("Dry run must not use network"))
+    snapshot = root / "data/snapshot.json"
+    monkeypatch.setattr(sys, "argv", ["sync_to_supabase.py", "--root", str(root), "--dry-run",
+                                      "--write-snapshot", str(snapshot)])
+    assert sync_main() == 0
+    assert calls == [(1, ["first"], None), (7, ["second", "third"], None)]
+    mapping = json.loads(snapshot.read_text(encoding="utf-8"))
+    assert {row["id"] for row in mapping["quizzes"]} == {lesson["quiz"]["id"] for lesson in authored}
+    assert {row["id"] for row in mapping["questions"]} == {q["id"] for lesson in authored for q in lesson["quiz"]["questions"]}
+    assert {row["id"] for row in mapping["flashcards"]} == {c["id"] for lesson in authored for c in lesson["flashcards"]}
+    unauthored = next(row for row in mapping["lessons"] if row["id"] == uid("unauthored"))
+    assert set(unauthored) == {"id", "module_id", "slug", "title", "position"}
+
+
+@pytest.mark.parametrize("module_number,slug", [(1, "first"), (7, "second")])
+def test_sync_refuses_invalid_content_in_any_authored_module(sync_modules_fixture, monkeypatch, module_number, slug):
+    import sync_to_supabase as sync
+    root, authored = sync_modules_fixture
+    lesson = next(value for value in authored if value["slug"] == slug)
+    lesson["quiz"]["questions"][0]["options"][0]["is_correct"] = False
+    path = root / f"data/processed/content/module-{module_number:02d}/{slug}.json"
+    path.write_text(json.dumps(lesson), encoding="utf-8")
+    monkeypatch.setattr(sync, "build_mapping", lambda *_: pytest.fail("Invalid content must fail before mapping"))
+    monkeypatch.setattr(sync, "urlopen", lambda *_a, **_k: pytest.fail("Invalid content must not use network"))
+    monkeypatch.setattr(sys, "argv", ["sync_to_supabase.py", "--root", str(root), "--dry-run"])
+    with pytest.raises(ValueError, match=f"Content validation failed: module-{module_number:02d}: {slug}.json"):
+        sync_main()
+
+
 def test_apply_requires_both_credentials_without_network(content_fixture, monkeypatch):
     import sync_to_supabase as sync
-    monkeypatch.setattr(sync, "validate_pilot", lambda _: ([], []))
+    monkeypatch.setattr(sync, "validate_module", lambda *_a, **_k: ([], []))
     monkeypatch.setattr(sync, "read_json", lambda _: content_fixture[1])
     monkeypatch.setattr(sync, "build_mapping", lambda *_: {})
     monkeypatch.setattr(sys, "argv", ["sync_to_supabase.py", "--apply"])

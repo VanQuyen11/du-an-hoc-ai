@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
-from validate_content import ROOT, read_json, validate_pilot
+from validate_content import ROOT, read_json, validate_module
 
 
 COLUMNS = {
@@ -164,11 +164,18 @@ def main():
     parser.add_argument("--existing", type=Path)
     parser.add_argument("--write-snapshot", type=Path)
     args = parser.parse_args()
-    errors, _ = validate_pilot(args.root)
+    errors, authored = [], []
+    for folder in sorted((args.root / "data/processed/content").glob("module-*")):
+        paths = sorted(folder.glob("*.json"))
+        if not paths:
+            continue
+        failures, _ = validate_module(args.root, int(folder.name.removeprefix("module-")),
+                                      lesson_slugs=[path.stem for path in paths], strict=None)
+        errors.extend(f"{folder.name}: {failure}" for failure in failures)
+        authored.extend(read_json(path) for path in paths)
     if errors:
         raise ValueError("Content validation failed: " + "; ".join(errors))
     manifest = read_json(args.root / "data/processed/courses.json")
-    authored = [read_json(p) for p in sorted((args.root / "data/processed/content/module-01").glob("*.json"))]
     mapping = build_mapping(manifest, authored)
     client = None
     if args.apply:
