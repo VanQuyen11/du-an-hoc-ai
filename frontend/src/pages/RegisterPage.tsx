@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
@@ -19,6 +19,7 @@ import {
 } from '@/services/invite'
 
 export default function RegisterPage() {
+  const [searchParams] = useSearchParams()
   const { user, isLoading, signIn } = useAuth()
   const navigate = useNavigate()
   const [serverError, setServerError] = useState<string | null>(null)
@@ -30,7 +31,7 @@ export default function RegisterPage() {
   } = useForm<InviteRegisterFormValues>({
     resolver: zodResolver(inviteRegisterSchema),
     defaultValues: {
-      code: '',
+      code: (searchParams.get('code') ?? '').slice(0, 256),
       display_name: '',
       email: '',
       password: '',

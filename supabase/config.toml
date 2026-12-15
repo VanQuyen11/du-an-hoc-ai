@@ -35,3 +35,8 @@ enable_confirmations = true
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/invite-user/index.ts"
+
+[functions.admin-users]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/admin-users/index.ts"

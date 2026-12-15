@@ -32,6 +32,7 @@ import {
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { useAuth } from '@/features/auth/AuthContext'
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog'
+import { SearchPalette } from '@/features/search/SearchPalette'
 import { FocusModeProvider } from '@/features/learning/FocusModeContext'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +51,9 @@ export function AppShell() {
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
 
   const displayName = profile?.display_name?.trim() || user?.email || 'Học viên'
+  const navItems = profile?.role === 'admin' && !profile.locked_at
+    ? [...NAV_ITEMS, { to: '/admin', label: 'Quản trị', icon: KeyRound, end: false }]
+    : NAV_ITEMS
 
   const handleSignOut = async () => {
     await signOut()
@@ -82,7 +86,7 @@ export function AppShell() {
                     </SheetTitle>
                   </SheetHeader>
                   <nav aria-label="Điều hướng chính" className="flex flex-col gap-1 p-3">
-                    {NAV_ITEMS.map((item) => {
+                    {navItems.map((item) => {
                       const Icon = item.icon
                       return (
                         <NavLink
@@ -118,7 +122,7 @@ export function AppShell() {
             </div>
 
             <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 md:flex">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const Icon = item.icon
                 return (
                   <NavLink
@@ -143,6 +147,7 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <SearchPalette />
             <ThemeToggle />
 
             <DropdownMenu>

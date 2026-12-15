@@ -1,3 +1,5 @@
+import type { AdminInvitation, AdminOverview, AdminUser, CreatedInvitation, SearchResult } from './search-admin'
+
 export type UserRole = 'admin' | 'student'
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced'
 export type VideoStatus = 'verified' | 'unverified' | 'unavailable'
@@ -9,6 +11,7 @@ export type FlashcardRating = 'again' | 'hard' | 'good' | 'easy'
 
 export type ProfileRow = {
   id: string
+  locked_at?: string | null
   display_name: string | null
   role: UserRole
   created_at: string
@@ -736,6 +739,30 @@ export type Database = {
     }
     Views: Record<string, never>
     Functions: {
+      search_all: {
+        Args: { q: string; kinds?: string[]; limit_n?: number }
+        Returns: SearchResult[]
+      }
+      admin_create_invitation: {
+        Args: { days: number }
+        Returns: CreatedInvitation[]
+      }
+      admin_revoke_invitation: {
+        Args: { invitation_id: string }
+        Returns: boolean
+      }
+      admin_list_invitations: {
+        Args: Record<string, never>
+        Returns: AdminInvitation[]
+      }
+      admin_list_users: {
+        Args: Record<string, never>
+        Returns: AdminUser[]
+      }
+      admin_overview: {
+        Args: Record<string, never>
+        Returns: AdminOverview
+      }
       submit_quiz_attempt: {
         Args: {
           p_quiz_id: string

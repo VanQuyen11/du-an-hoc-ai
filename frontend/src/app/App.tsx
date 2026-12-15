@@ -6,6 +6,7 @@ import { isSupabaseConfigured } from '@/lib/supabase'
 import { ThemeProvider } from '@/hooks/useTheme'
 import { AuthProvider } from '@/features/auth/AuthContext'
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
+import { AdminRoute } from '@/features/admin/AdminRoute'
 import { AppShell } from '@/layouts/AppShell'
 import { ConfigNotice } from '@/components/feedback/ConfigNotice'
 import { PageSkeleton } from '@/components/feedback/PageSkeleton'
@@ -22,6 +23,8 @@ const RoadmapPage = lazy(() => import('@/pages/RoadmapPage'))
 const ReviewPage = lazy(() => import('@/pages/ReviewPage'))
 const StatsPage = lazy(() => import('@/pages/StatsPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
+const SearchPage = lazy(() => import('@/pages/SearchPage'))
+const AdminPage = lazy(() => import('@/pages/AdminPage'))
 
 function createAppQueryClient() {
   return new QueryClient({
@@ -65,6 +68,10 @@ export function AppRoutes() {
       />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
+          <Route path="/search" element={<LazyRoute><SearchPage /></LazyRoute>} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<LazyRoute><AdminPage /></LazyRoute>} />
+          </Route>
           <Route
             path="/"
             element={
