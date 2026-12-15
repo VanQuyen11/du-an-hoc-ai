@@ -375,7 +375,7 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
     return (
       <section
         aria-label="Video hướng dẫn"
-        className="space-y-3 rounded-lg border border-border bg-card p-4"
+        className="space-y-3 rounded-lg border border-border bg-card shadow-card p-4"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
@@ -395,7 +395,7 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, YouTubePlayerProps>
                 </Badge>
               ) : null}
             </div>
-            <h2 className="text-sm font-semibold text-foreground sm:text-base">
+            <h2 className="text-sm font-semibold text-primary sm:text-base">
               {video.title}
             </h2>
             {video.channel ? (

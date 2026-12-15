@@ -31,6 +31,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { SiteFooter } from '@/components/SiteFooter'
 import { useAuth } from '@/features/auth/AuthContext'
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog'
 import { SearchPalette } from '@/features/search/SearchPalette'
@@ -65,22 +66,22 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-6">
+      <header className="site-header sticky top-0 z-30 border-b border-border">
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-5">
             <div className="flex items-center gap-2">
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="md:hidden"
+                    className="xl:hidden"
                     aria-label="Mở menu điều hướng"
                   >
                     <Menu className="size-4" aria-hidden="true" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="left" className="w-72 p-0">
+                <SheetContent side="left" className="w-72 overflow-y-auto p-0">
                   <SheetHeader className="border-b border-border px-4 py-4">
                     <SheetTitle className="flex items-center gap-2 text-base">
                       <GraduationCap className="size-5 text-primary" aria-hidden="true" />
@@ -111,19 +112,24 @@ export function AppShell() {
                       )
                     })}
                   </nav>
+                  <div className="px-4 pb-6">
+                    <Button asChild className="w-full">
+                      <Link to="/courses" onClick={() => setMobileMenuOpen(false)}>Học ngay</Link>
+                    </Button>
+                  </div>
                 </SheetContent>
               </Sheet>
 
               <Link
                 to="/"
-                className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground"
+                className="flex shrink-0 items-center gap-2 whitespace-nowrap font-heading text-lg font-bold tracking-tight text-primary sm:text-xl"
               >
                 <GraduationCap className="size-5 text-primary" aria-hidden="true" />
                 <span>AI Study Hub</span>
               </Link>
             </div>
 
-            <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Điều hướng chính" className="hidden items-center gap-0.5 xl:flex">
               {navItems.map((item) => {
                 const Icon = item.icon
                 return (
@@ -133,14 +139,14 @@ export function AppShell() {
                     end={item.end}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                        'flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 text-xs font-bold transition-colors',
                         isActive
                           ? 'bg-accent text-accent-foreground'
                           : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                       )
                     }
                   >
-                    <Icon className="size-4" aria-hidden="true" />
+                    <Icon className="hidden size-4 2xl:block" aria-hidden="true" />
                     <span>{item.label}</span>
                   </NavLink>
                 )
@@ -157,13 +163,13 @@ export function AppShell() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="max-w-44 gap-2 px-2.5"
+                  className="max-w-36 gap-2 px-2"
                   aria-label="Tài khoản người dùng"
                 >
                   <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium text-foreground">
                     <UserIcon className="size-3.5" aria-hidden="true" />
                   </span>
-                  <span className="hidden truncate text-sm font-medium sm:inline">
+                  <span className="hidden truncate text-sm font-medium 2xl:inline">
                     {displayName}
                   </span>
                 </Button>
@@ -193,6 +199,9 @@ export function AppShell() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <Button asChild size="sm" className="hidden sm:inline-flex">
+              <Link to="/courses">Học ngay</Link>
+            </Button>
           </div>
         </div>
       </header>
@@ -202,6 +211,8 @@ export function AppShell() {
           <Outlet />
         </FocusModeProvider>
       </main>
+
+      <SiteFooter />
 
       <ChangePasswordDialog
         open={passwordDialogOpen}

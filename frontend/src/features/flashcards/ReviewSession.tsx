@@ -99,7 +99,7 @@ export function ReviewSession({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2 rounded-lg border border-border bg-card p-4">
+      <div className="space-y-2 rounded-lg border border-border bg-card shadow-card p-4">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Tiến độ phiên ôn tập</span>
           <span>
@@ -133,7 +133,7 @@ export function ReviewSession({
           <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-success/15 text-success">
             <CheckCircle2 className="size-6" aria-hidden="true" />
           </div>
-          <h2 className="text-lg font-semibold text-foreground">
+          <h2 className="text-lg font-semibold text-primary">
             Hoàn thành phiên ôn tập hôm nay
           </h2>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">

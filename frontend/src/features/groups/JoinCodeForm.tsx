@@ -7,7 +7,7 @@ export function JoinCodeForm({ onJoin }: { onJoin: (code: string) => Promise<unk
   const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  return <form className="space-y-3 rounded-lg border p-4" onSubmit={async (event) => {
+  return <form className="space-y-3 rounded-lg border bg-card p-5 shadow-card" onSubmit={async (event) => {
     event.preventDefault()
     const parsed = joinCodeSchema.safeParse(code)
     if (!parsed.success) { setError(parsed.error.issues[0].message); return }

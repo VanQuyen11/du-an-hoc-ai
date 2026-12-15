@@ -14,7 +14,7 @@ export function WorkspaceRightPanel(props: ComponentProps<typeof OriginalPanel>)
   const tabs = [['toc', 'Mục lục'], ['materials', 'Tài liệu liên quan'], ['notes', 'Ghi chú'], ['flashcards', 'Flashcard'], ['tutor', 'Gia sư AI']]
   return <div className="flex h-full flex-col bg-card">
     <Tabs defaultValue="toc" className="flex h-full flex-col gap-0">
-      <div className="border-b border-border p-2"><TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted p-1">
+      <div className="border-b border-border bg-accent/40 p-2"><TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted p-1">
         {tabs.map(([value, title]) => <TabsTrigger key={value} value={value} className="flex-none px-2.5 py-1.5 text-xs">{title}</TabsTrigger>)}
       </TabsList></div>
       <ScrollArea className="flex-1"><div className="p-4">

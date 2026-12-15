@@ -13,6 +13,7 @@ import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/feedback/EmptyState'
+import { CourseArtwork } from '@/components/CourseArtwork'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useCoursesWithStructure } from '@/services/courses'
@@ -94,16 +95,60 @@ export default function DashboardPage() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6"
+      className="page-content mx-auto w-full max-w-6xl space-y-10 px-4 sm:px-6"
     >
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          Xin chào, {greetingName}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Theo dõi tiến độ thực tế và tiếp tục hành trình học tập của bạn.
-        </p>
+      <header className="study-hero dashboard-hero mb-6! grid items-center gap-8 md:mb-0! lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="hero-copy min-w-0 space-y-4">
+          <h1 className="line-clamp-2 font-heading text-3xl font-bold break-words text-white sm:text-5xl">
+            Xin chào, {greetingName}
+          </h1>
+          <p className="text-sm leading-7 text-white">
+            Theo dõi tiến độ thực tế và tiếp tục hành trình học tập của bạn.
+          </p>
+        </div>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 440 320" fill="none" className="hidden w-full max-w-md justify-self-center lg:block">
+          <ellipse cx="224" cy="294" rx="200" ry="15" fill="#6d55bf" fillOpacity="0.24" />
+          <path d="M70 241C20 163 24 71 95 48C163 25 163 118 218 102C295 81 355 117 373 191C391 262 270 297 175 283Z" fill="#e7d9ff" fillOpacity="0.45" />
+          <circle cx="345" cy="53" r="16" fill="#ffd1ad" />
+          <circle cx="47" cy="104" r="6" fill="#ffffff" fillOpacity="0.7" />
+          <path d="M365 237C330 218 326 181 337 162C360 173 374 202 365 237Z" fill="#d5b4ff" />
+          <path d="M365 240C390 209 414 202 422 178C390 174 365 197 365 240Z" fill="#f0e9ff" />
+          <path d="M367 258V198" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+          <path d="M339 243H393L384 288H349L339 243Z" fill="#ffb181" />
+          <path d="M348 254H384" stroke="#ffe1cc" strokeWidth="4" strokeLinecap="round" />
+          <rect x="38" y="259" width="137" height="29" rx="7" fill="#ffac7b" />
+          <path d="M50 265H169V281H50C46 281 46 265 50 265Z" fill="#fff6ed" />
+          <rect x="52" y="232" width="131" height="27" rx="7" fill="#7656c1" />
+          <path d="M63 238H178V253H63C59 253 59 238 63 238Z" fill="#ffffff" />
+          <path d="M151 238V252L157 248L163 252V238" fill="#ffb181" />
+          <rect x="103" y="78" width="233" height="183" rx="14" fill="#7255b6" />
+          <rect x="111" y="86" width="217" height="166" rx="8" fill="#ffffff" />
+          <rect x="123" y="99" width="193" height="106" rx="6" fill="#f0e9ff" />
+          <circle cx="220" cy="151" r="30" fill="#ffffff" />
+          <path d="M213 137L234 151L213 165V137Z" fill="#9c6be0" />
+          <rect x="130" y="220" width="117" height="7" rx="3.5" fill="#e5d7fa" />
+          <rect x="130" y="233" width="78" height="5" rx="2.5" fill="#f0e9ff" />
+          <circle cx="295" cy="227" r="11" fill="#ffb181" />
+          <path d="M80 261H358L373 277C375 282 370 287 365 287H73C68 287 63 282 66 277L80 261Z" fill="#f5efff" />
+          <path d="M186 261H252L247 269H191L186 261Z" fill="#d4bbf4" />
+          <path d="M74 287H365" stroke="#c9a7ef" strokeWidth="4" strokeLinecap="round" />
+        </svg>
       </header>
+
+      <div className="feature-row -mt-13! mb-14! hidden gap-4 md:grid md:grid-cols-3">
+        <div className="feature-card">
+          <BookOpen className="feature-icon" aria-hidden="true" />
+          <div><h2 className="font-heading text-lg font-semibold text-primary">Lộ trình rõ ràng</h2><p className="mt-1 text-xs text-muted-foreground">Khám phá kiến thức từ nền tảng đến thực hành.</p></div>
+        </div>
+        <div className="feature-card">
+          <Clock className="feature-icon" aria-hidden="true" />
+          <div><h2 className="font-heading text-lg font-semibold text-primary">Học theo nhịp của bạn</h2><p className="mt-1 text-xs text-muted-foreground">Tiếp nối hành trình, từng bài học mỗi ngày.</p></div>
+        </div>
+        <div className="feature-card">
+          <Layers className="feature-icon" aria-hidden="true" />
+          <div><h2 className="font-heading text-lg font-semibold text-primary">Ghi nhớ bền vững</h2><p className="mt-1 text-xs text-muted-foreground">Củng cố kiến thức với flashcard và luyện tập.</p></div>
+        </div>
+      </div>
 
       {!hasLearningActivity ? (
         <div className="space-y-6">
@@ -137,7 +182,7 @@ export default function DashboardPage() {
 
           <section
             aria-label="Flashcard cần ôn"
-            className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-3 rounded-lg border border-border bg-card shadow-card p-5 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground">
@@ -169,7 +214,7 @@ export default function DashboardPage() {
             aria-label="Thống kê tiến độ"
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Tổng tiến độ</span>
                 <span>{summary.percent}%</span>
@@ -184,7 +229,7 @@ export default function DashboardPage() {
               />
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Bài học đã hoàn thành</span>
                 <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
@@ -202,7 +247,7 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Khóa học đang tham gia</span>
                 <Layers className="size-4 text-primary" aria-hidden="true" />
@@ -218,7 +263,7 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Flashcard cần ôn</span>
                 <Layers className="size-4 text-primary" aria-hidden="true" />
@@ -252,7 +297,7 @@ export default function DashboardPage() {
           {summary.continueTarget ? (
             <section
               aria-label="Tiếp tục học"
-              className="rounded-lg border border-border bg-card p-6"
+              className="rounded-lg border border-border bg-card shadow-card p-6"
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-2">
@@ -262,7 +307,7 @@ export default function DashboardPage() {
                     <span aria-hidden="true">/</span>
                     <span>{summary.continueTarget.module.title}</span>
                   </div>
-                  <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                  <h2 className="text-lg font-semibold tracking-tight text-primary">
                     {summary.continueTarget.lesson.title}
                   </h2>
                   {summary.continueTarget.lesson.summary ? (
@@ -293,7 +338,7 @@ export default function DashboardPage() {
           {activeCourses.length > 0 ? (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 className="text-base font-semibold text-primary">
                   Khóa học đang học
                 </h2>
                 <Button variant="ghost" size="sm" asChild>
@@ -302,12 +347,13 @@ export default function DashboardPage() {
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
-                {activeCourses.map(({ course, progress }) => (
+                {activeCourses.map(({ course, progress }, index) => (
                   <article
                     key={course.id}
-                    className="flex flex-col justify-between rounded-lg border border-border bg-card p-5"
+                    className="course-card flex flex-col justify-between rounded-lg border border-border bg-card"
                   >
-                    <div className="space-y-2">
+                    <CourseArtwork number={index + 1} />
+                    <div className="space-y-2 px-6 pt-6">
                       <div className="flex items-center justify-between gap-2">
                         <Badge variant="outline">
                           {getDifficultyLabel(course.level)}
@@ -316,7 +362,7 @@ export default function DashboardPage() {
                           {progress.completedLessons}/{progress.totalLessons} bài
                         </span>
                       </div>
-                      <h3 className="text-base font-semibold text-foreground">
+                      <h3 className="text-base font-semibold text-primary">
                         <Link
                           to={`/courses/${encodeURIComponent(course.slug)}`}
                           className="hover:text-primary"
@@ -331,7 +377,7 @@ export default function DashboardPage() {
                       ) : null}
                     </div>
 
-                    <div className="mt-4 space-y-3">
+                    <div className="mt-4 space-y-3 px-6 pb-6">
                       <div className="space-y-1.5">
                         <div className="flex justify-between text-xs text-muted-foreground">
                           <span>Tiến độ</span>

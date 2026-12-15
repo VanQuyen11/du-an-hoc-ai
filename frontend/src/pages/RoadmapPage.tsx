@@ -30,7 +30,7 @@ import { cn, formatMinutes, getDifficultyLabel } from '@/lib/utils'
 
 function RoadmapSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="page-content mx-auto w-full max-w-5xl space-y-6 px-4 sm:px-6">
       <div className="space-y-2">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-4 w-96 max-w-full" />
@@ -67,7 +67,7 @@ export default function RoadmapPage() {
 
   if (coursesQuery.isError || progressQuery.isError) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+      <div className="page-content mx-auto w-full max-w-5xl px-4 sm:px-6">
         <ErrorState
           title="Không thể tải lộ trình học tập"
           description="Đã xảy ra lỗi khi đọc danh sách khóa học hoặc tiến độ của bạn."
@@ -90,10 +90,10 @@ export default function RoadmapPage() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="mx-auto w-full max-w-5xl space-y-8 px-4 py-8 sm:px-6"
+      className="page-content mx-auto w-full max-w-5xl space-y-8 px-4 sm:px-6"
     >
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+      <header className="page-heading space-y-3">
+        <h1 className="font-heading text-3xl font-bold text-primary sm:text-4xl">
           Lộ trình học tập
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -121,7 +121,7 @@ export default function RoadmapPage() {
             aria-label="Tổng quan lộ trình"
             className="grid gap-4 md:grid-cols-2"
           >
-            <div className="space-y-3 rounded-lg border border-border bg-card p-5">
+            <div className="space-y-3 rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Tiến độ toàn lộ trình</span>
                 <span>{overallPercent}%</span>
@@ -184,7 +184,7 @@ export default function RoadmapPage() {
               <section key={courseGroup.course.id} className="space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
                   <div className="space-y-0.5">
-                    <h2 className="text-lg font-semibold text-foreground">
+                    <h2 className="text-lg font-semibold text-primary">
                       <Link
                         to={`/courses/${encodeURIComponent(courseGroup.course.slug)}`}
                         className="hover:text-primary"
@@ -212,14 +212,14 @@ export default function RoadmapPage() {
                     return (
                       <div
                         key={modGroup.module.id}
-                        className="rounded-lg border border-border bg-card p-5"
+                        className="rounded-lg border border-border bg-card shadow-card p-5"
                       >
                         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                           <div className="space-y-0.5">
                             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                               Học phần {modIdx + 1}
                             </p>
-                            <h3 className="text-base font-semibold text-foreground">
+                            <h3 className="text-base font-semibold text-primary">
                               {modGroup.module.title}
                             </h3>
                           </div>

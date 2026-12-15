@@ -14,7 +14,7 @@ export function MembersPanel({ groupId, ownerId, userId, members }: { groupId: s
   const remove = useGroupMutation((id: string) => removeMember(groupId, id))
   const transfer = useGroupMutation((id: string) => transferOwnership(groupId, id), () => setCode(null))
   return <section className="space-y-4" aria-label="Thành viên nhóm">
-    {isOwner && <div className="space-y-3 rounded-lg border p-4">
+    {isOwner && <div className="space-y-3 rounded-lg border bg-card p-5 shadow-card">
       <h3 className="font-semibold">Mã mời</h3>
       <p className="text-sm text-muted-foreground">Mã mới chỉ hiển thị một lần và thay thế mã cũ.</p>
       <label className="block space-y-2 text-sm">Số ngày hiệu lực (1–30; để trống nếu không hết hạn)<Input type="number" min={1} max={30} value={days} onChange={(event) => setDays(event.target.value)} /></label>

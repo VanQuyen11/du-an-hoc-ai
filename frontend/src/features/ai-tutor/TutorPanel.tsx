@@ -73,7 +73,7 @@ export function TutorPanel({ lessonId, lessonTitle, userId }: { lessonId: string
     {history.isError && <div role="alert">Chưa tải được lịch sử. <Button variant="outline" onClick={() => void history.refetch()}>Thử lại</Button></div>}
     {history.data?.length === 0 && <p>Hãy đặt câu hỏi về bài học để bắt đầu.</p>}
     <div className="space-y-4" aria-live="polite">
-      {history.data?.map((message, index, all) => <article key={message.id} className="space-y-2 rounded border p-3">
+      {history.data?.map((message, index, all) => <article key={message.id} className="space-y-2 rounded-lg border border-border bg-accent/30 p-4">
         <p className="font-medium">{message.role === 'user' ? 'Bạn' : 'Gia sư AI'}</p>
         {message.role === 'user' ? <p className="whitespace-pre-wrap break-words">{message.content}</p> : <>
           <LessonMarkdown content={message.content} />

@@ -53,7 +53,7 @@ export function WorkspaceRightPanel({
   return (
     <div className="flex h-full flex-col bg-card">
       <Tabs defaultValue="toc" className="flex h-full flex-col gap-0">
-        <div className="border-b border-border p-2">
+        <div className="border-b border-border bg-accent/40 p-2">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted p-1">
             <TabsTrigger value="toc" className="flex-none px-2.5 py-1.5 text-xs">
               Mục lục

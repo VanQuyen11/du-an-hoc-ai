@@ -57,11 +57,11 @@ export function WorkspaceSidebar({
 
   return (
     <div className="flex h-full flex-col bg-card">
-      <div className="space-y-3 border-b border-border p-4">
+      <div className="space-y-3 border-b border-border bg-accent/40 p-4">
         <Link
           to={`/courses/${encodeURIComponent(course.slug)}`}
           onClick={onNavigate}
-          className="block text-sm font-semibold leading-snug text-foreground hover:text-primary"
+          className="block font-heading text-base font-semibold leading-snug text-primary hover:text-primary"
         >
           {course.title}
         </Link>

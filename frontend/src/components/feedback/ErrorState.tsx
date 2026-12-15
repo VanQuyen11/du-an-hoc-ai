@@ -19,14 +19,14 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        'flex flex-col items-center justify-center rounded-lg border border-destructive/30 bg-card px-6 py-10 text-center',
+        'flex flex-col items-center justify-center rounded-lg border border-destructive/30 bg-card px-6 py-10 text-center shadow-card',
         className,
       )}
     >
       <div className="mb-3 flex size-10 items-center justify-center rounded-md bg-destructive/10 text-destructive">
         <AlertCircle className="size-5" aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      <h3 className="font-heading text-xl font-semibold text-primary">{title}</h3>
       <p className="mt-1.5 max-w-md text-sm text-muted-foreground">{description}</p>
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry} className="mt-5">

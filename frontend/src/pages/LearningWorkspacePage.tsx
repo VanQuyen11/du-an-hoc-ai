@@ -273,10 +273,10 @@ export default function LearningWorkspacePage() {
       className={
         focusMode
           ? 'fixed inset-0 z-40 flex flex-col bg-background'
-          : 'flex min-h-[calc(100dvh-3.5rem)] flex-col bg-background'
+          : 'flex min-h-[calc(100dvh-5rem)] flex-col bg-background'
       }
     >
-      <div className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-4">
+      <div style={{ top: focusMode ? 0 : '5rem' }} className="sticky z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-1.5">
           {!focusMode ? (
             <>
@@ -431,9 +431,9 @@ export default function LearningWorkspacePage() {
         {!focusMode && leftOpen ? (
           <aside
             aria-label="Điều hướng khóa học"
-            className="hidden w-72 shrink-0 border-r border-border lg:block"
+            className="workspace-panel hidden w-64 shrink-0 border-r border-border lg:block 2xl:w-72"
           >
-            <div className="sticky top-12 h-[calc(100dvh-6.5rem)]">
+            <div className="sticky top-32 h-[calc(100dvh-8rem)]">
               <WorkspaceSidebar
                 course={course}
                 currentLessonId={lesson.id}
@@ -443,7 +443,7 @@ export default function LearningWorkspacePage() {
           </aside>
         ) : null}
 
-        <article className="min-w-0 flex-1 overflow-y-auto">
+        <article className="workspace-article min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-6 sm:px-8 sm:py-8">
             <nav
               aria-label="Đường dẫn"
@@ -463,7 +463,7 @@ export default function LearningWorkspacePage() {
               <span className="truncate">{activeModule.title}</span>
             </nav>
 
-            <header className="space-y-3">
+            <header className="space-y-4 border-b border-border pb-6">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {lesson.difficulty ? (
                   <Badge variant="outline">
@@ -484,7 +484,7 @@ export default function LearningWorkspacePage() {
                 ) : null}
               </div>
 
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              <h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">
                 {lesson.title}
               </h1>
 
@@ -498,9 +498,9 @@ export default function LearningWorkspacePage() {
             {objectives.length > 0 ? (
               <section
                 aria-label="Mục tiêu học tập"
-                className="rounded-lg border border-border bg-card p-5"
+                className="rounded-lg border border-border bg-card shadow-card p-5"
               >
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-primary">
                   <ListChecks className="size-4 text-primary" aria-hidden="true" />
                   <span>Mục tiêu học tập</span>
                 </h2>
@@ -554,9 +554,9 @@ export default function LearningWorkspacePage() {
             {keyTakeaways.length > 0 ? (
               <section
                 aria-label="Điểm chính cần nhớ"
-                className="rounded-lg border border-border bg-card p-5"
+                className="rounded-lg border border-border bg-card shadow-card p-5"
               >
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-primary">
                   <Sparkles className="size-4 text-primary" aria-hidden="true" />
                   <span>Điểm chính cần nhớ</span>
                 </h2>
@@ -636,9 +636,9 @@ export default function LearningWorkspacePage() {
         {!focusMode && rightOpen ? (
           <aside
             aria-label="Công cụ học tập"
-            className="hidden w-80 shrink-0 border-l border-border xl:block"
+            className="workspace-panel hidden w-72 shrink-0 border-l border-border xl:block 2xl:w-80"
           >
-            <div className="sticky top-12 h-[calc(100dvh-6.5rem)]">
+            <div className="sticky top-32 h-[calc(100dvh-8rem)]">
               <WorkspaceRightPanel
                 lessonId={lesson.id}
                 lessonTitle={lesson.title}
