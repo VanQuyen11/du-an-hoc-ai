@@ -86,3 +86,37 @@ Hai lệnh exit code 0. Backup xuất 11 bảng và storage manifest; một hàn
 | Supabase/Vercel production và khôi phục sau pause | Chưa triển khai hoặc thao tác dịch vụ thật; hướng dẫn chỉ đối chiếu tài liệu nhà cung cấp |
 
 Các lệnh kiểm tra được chọn đều thực thi được trong sandbox; không có lỗi sandbox nào bị bỏ qua rồi tuyên bố pass. Những hạng mục chưa chạy được nêu rõ bên trên.
+
+## E2E (Playwright)
+
+Bộ E2E trong `frontend/e2e/` chạy Chromium trên ứng dụng Vite tại `http://localhost:5174`, kết nối **dự án Supabase thật**. Chạy trong worktree `E:\du-an-hoc-ai-codex1`, nhánh `codex1/e2e`; dùng các package và Chromium đã cài, không cần cài thêm.
+
+Chuẩn bị `frontend/.env.local` với `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY`. Tệp do `E2E_ENV_FILE` trỏ tới phải có `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_ANON_KEY` của cùng dự án. Setup dừng nếu thiếu biến hoặc hai cấu hình không khớp; không in hay ghi giá trị key.
+
+Chạy từ PowerShell:
+
+```powershell
+Set-Location E:\du-an-hoc-ai-codex1\frontend
+$env:E2E_ENV_FILE="E:\dự án học AI\.env"; npm run e2e
+```
+
+Playwright tự chạy `npm run dev -- --port 5174 --strictPort`; cổng 5174 cần trống. Chỉ dùng một worker, không retry vì các test dùng chung database thật. Không chạy đồng thời nhiều lượt E2E trên cùng dự án vì test quản trị tạm sửa một tiêu đề bài học.
+
+Setup tạo hai học viên và một quản trị viên tạm bằng GoTrue admin API, xác nhận email và nâng quyền quản trị qua REST. Test đăng ký tạo thêm một học viên bằng mã mời do quản trị viên tạm cấp qua RPC. Email có dạng `e2e-<random>@example.com`, mật khẩu được sinh ngẫu nhiên; credentials chỉ nằm trong bộ nhớ hoặc tệp bị Git bỏ qua dưới `frontend/test-results/`.
+
+Global teardown chạy cả khi test thất bại: xóa các lời mời được tạo hoặc sử dụng bởi tài khoản tạm trước, rồi xóa tài khoản để cascade profile, ghi chú, tiến độ, quiz attempts/answers và flashcard reviews. Teardown chỉ lọc theo các tài khoản của lượt chạy, kiểm tra dữ liệu còn sót và xóa tệp credentials. Setup thất bại giữa chừng cũng gọi cleanup. Nếu cleanup gặp lỗi kết nối/quyền, lượt chạy báo lỗi và lưu ID cần xử lý trong `frontend/test-results/cleanup-pending.json`, không lưu mật khẩu hoặc key. Việc cưỡng bức kết thúc tiến trình không bảo đảm teardown có cơ hội chạy.
+
+14 test bao gồm đăng nhập, đăng ký bằng mã hợp lệ, mã sai, phân quyền `/admin`, mở khóa học/bài học, nguồn tài liệu không có nút/liên kết tải khi chưa được chia sẻ, hoàn thành và tiếp tục học, quiz/điểm/lịch sử, flashcard/lịch ôn, ghi chú sau reload và cách ly giữa hai học viên, tìm kiếm `hoc may` bằng Ctrl+K, sửa tiêu đề rồi khôi phục, khóa/mở khóa học viên. Tiêu đề gốc được đọc qua REST trước khi sửa, khôi phục trong `finally` và xác minh lại qua REST; teardown có bước khôi phục dự phòng. Test video tự `test.skip` với lý do khi database chưa có video khả dụng gắn với bài học và tự chạy khi có. Không kiểm thử AI tutor.
+
+HTML report ở `frontend/playwright-report/`; kết quả và trace ở `frontend/test-results/`. Giữ trace ngay từ lượt thất bại đầu tiên dù retry bằng 0. Trace chỉ ghi thao tác, tắt network/DOM snapshots, ảnh và source để không ghi key; reporter che email/mật khẩu tạm trong báo cáo và trace trước khi xuất HTML.
+
+Kiểm tra tĩnh và liệt kê test, không gọi backend hoặc tạo tài khoản:
+
+```powershell
+npx tsc --noEmit -p e2e/tsconfig.json
+npx playwright test --list
+```
+
+Kết quả trong sandbox: TypeScript pass; `playwright test --list` liệt kê 14 test trong 3 spec. Đã kiểm tra riêng bằng HTTP giả lập: phạm vi và thứ tự cleanup, tìm lại tài khoản khi request tạo user timeout, khôi phục tiêu đề, xóa tệp credentials khi cleanup lỗi, che credentials trong report và ZIP trace; tất cả pass. Các kiểm tra giả lập này không chứng minh tích hợp backend thật.
+
+**Chưa chạy suite với backend thật** vì cấu hình riêng của chủ sở hữu không có trong worktree và chưa xác minh truy cập mạng. Chủ sở hữu cần chạy lệnh E2E phía trên để xác nhận kết quả tích hợp.
