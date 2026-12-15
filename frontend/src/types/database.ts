@@ -88,7 +88,7 @@ export type LearningProgressRow = {
   user_id: string
   lesson_id: string
   status: LearningStatus
-  last_video_seconds: number | null
+  last_video_seconds: number
   updated_at: string
 }
 
@@ -333,14 +333,14 @@ export type Database = {
           user_id: string
           lesson_id: string
           status: LearningStatus
-          last_video_seconds?: number | null
+          last_video_seconds?: number
           updated_at?: string
         }
         Update: {
           user_id?: string
           lesson_id?: string
           status?: LearningStatus
-          last_video_seconds?: number | null
+          last_video_seconds?: number
           updated_at?: string
         }
         Relationships: [

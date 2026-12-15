@@ -186,7 +186,7 @@ export default function LearningWorkspacePage() {
         userId: user.id,
         lessonId: lesson.id,
         status: nextStatus,
-        lastVideoSeconds: progressMap.get(lesson.id)?.last_video_seconds ?? null,
+        lastVideoSeconds: progressMap.get(lesson.id)?.last_video_seconds ?? 0,
       },
       {
         onSuccess: () => {

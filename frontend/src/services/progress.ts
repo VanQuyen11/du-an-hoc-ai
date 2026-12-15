@@ -11,7 +11,7 @@ export interface UpsertProgressInput {
   userId: string
   lessonId: string
   status: LearningStatus
-  lastVideoSeconds?: number | null
+  lastVideoSeconds: number
 }
 
 export async function fetchUserProgress(userId: string): Promise<LearningProgressRow[]> {
@@ -39,7 +39,7 @@ export async function upsertUserProgress(
     user_id: input.userId,
     lesson_id: input.lessonId,
     status: input.status,
-    last_video_seconds: input.lastVideoSeconds ?? null,
+    last_video_seconds: input.lastVideoSeconds,
     updated_at: new Date().toISOString(),
   }
 
