@@ -3,7 +3,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from urllib.error import HTTPError
+import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
@@ -90,6 +91,19 @@ def plan_sync(mapping, existing):
     return plan
 
 
+def batch_rows(rows):
+    batch, size = [], 2
+    for row in rows:
+        row_size = len(json.dumps(row, ensure_ascii=False).encode("utf-8"))
+        if batch and (len(batch) >= 100 or size + 2 + row_size > 512 * 1024):
+            yield batch
+            batch, size = [], 2
+        size += row_size + (2 if batch else 0)
+        batch.append(row)
+    if batch:
+        yield batch
+
+
 class SupabaseRest:
     def __init__(self, url, key):
         parsed = urlparse(url)
@@ -107,12 +121,19 @@ class SupabaseRest:
         headers.update(extra_headers or {})
         body = json.dumps(rows, ensure_ascii=False).encode() if rows is not None else None
         request = Request(self.base + table + "?" + urlencode(query), data=body, headers=headers, method=method)
-        try:
-            with urlopen(request, timeout=30) as response:
-                raw = response.read()
-                return json.loads(raw) if raw else None
-        except HTTPError as exc:
-            raise RuntimeError(f"Supabase {table}: HTTP {exc.code}") from None
+        for attempt in range(3):
+            try:
+                with urlopen(request, timeout=120) as response:
+                    raw = response.read()
+                    return json.loads(raw) if raw else None
+            except HTTPError as exc:
+                exc.close()
+                if exc.code not in (429, 502, 503, 504) or attempt == 2:
+                    raise RuntimeError(f"Supabase {table}: HTTP {exc.code}") from None
+            except (URLError, TimeoutError, ConnectionError):
+                if attempt == 2:
+                    raise
+            time.sleep((1, 3)[attempt])
 
     def existing(self):
         snapshot = {}
@@ -137,8 +158,8 @@ class SupabaseRest:
             if table == "flashcards":
                 if any(row.get("owner_id") is not None for row in entry["rows"]):
                     raise ValueError("Refusing to touch a personal flashcard")
-                for start in range(0, len(entry["rows"]), 100):
-                    self.request(table, {"on_conflict": "id"}, "POST", entry["rows"][start:start + 100],
+                for batch in batch_rows(entry["rows"]):
+                    self.request(table, {"on_conflict": "id"}, "POST", batch,
                                  {"Prefer": "resolution=ignore-duplicates,return=minimal"})
                 for row in entry["rows"]:
                     changed = self.request(table, {"id": "eq." + row["id"], "owner_id": "is.null"}, "PATCH", row,
@@ -150,8 +171,8 @@ class SupabaseRest:
             for row in entry["rows"]:
                 groups.setdefault(tuple(sorted(row)), []).append(row)
             for rows in groups.values():
-                for start in range(0, len(rows), 100):
-                    self.request(table, {"on_conflict": ",".join(KEYS[table])}, "POST", rows[start:start + 100],
+                for batch in batch_rows(rows):
+                    self.request(table, {"on_conflict": ",".join(KEYS[table])}, "POST", batch,
                                  {"Prefer": "resolution=merge-duplicates,return=minimal"})
 
 

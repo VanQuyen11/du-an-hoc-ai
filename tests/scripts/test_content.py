@@ -1,9 +1,11 @@
 from copy import deepcopy
+from io import BytesIO
 import json
 from pathlib import Path
 import shutil
 import sys
 import uuid
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -226,6 +228,92 @@ def test_unauthored_lessons_preserve_remote_teaching_and_batches_have_uniform_co
     assert len(batches) == 2
     assert all(len({tuple(sorted(row)) for row in rows}) == 1 for rows in batches)
     assert all("Raw extraction" not in json.dumps(rows) for rows in batches)
+
+
+@pytest.mark.parametrize("table", ["lessons", "flashcards"])
+@pytest.mark.parametrize("texts,expected", [
+    (["small"] * 101, [100, 1]),
+    (["\u1ec7" * (80 * 1024)] * 3, [2, 1]),
+    (["small", "x" * (512 * 1024), "small"], [1, 1, 1]),
+    ([], []),
+])
+def test_apply_batches_by_serialized_bytes_and_count(monkeypatch, table, texts, expected):
+    field = "front" if table == "flashcards" else "content_md"
+    rows = [{"id": uid(f"batch{i}"), field: text} for i, text in enumerate(texts)]
+    if table == "flashcards":
+        for row in rows:
+            row["owner_id"] = None
+    client = SupabaseRest("https://project.invalid", "placeholder")
+    calls = []
+    def request(table, query, method, rows, headers):
+        calls.append((method, rows, headers))
+        return [rows] if method == "PATCH" else None
+    monkeypatch.setattr(client, "request", request)
+    client.apply({table: {"rows": rows}})
+    batches = [batch for method, batch, _ in calls if method == "POST"]
+    assert [len(batch) for batch in batches] == expected
+    assert [row for batch in batches for row in batch] == rows
+    for batch in batches:
+        assert len(batch) <= 100
+        assert len(json.dumps(batch, ensure_ascii=False).encode("utf-8")) <= 512 * 1024 or len(batch) == 1
+    if table == "flashcards":
+        assert [row for method, row, _ in calls if method == "PATCH"] == rows
+        assert all(headers["Prefer"].startswith("resolution=ignore-duplicates")
+                   for method, _, headers in calls if method == "POST")
+
+
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+@pytest.mark.parametrize("failures", [2, 3])
+@pytest.mark.parametrize("error", [
+    URLError(TimeoutError("The write operation timed out")),
+    TimeoutError("timed out"),
+    ConnectionResetError("connection reset"),
+    HTTPError("https://project.invalid", 429, "rate limited", {}, None),
+    HTTPError("https://project.invalid", 502, "bad gateway", {}, None),
+    HTTPError("https://project.invalid", 503, "unavailable", {}, None),
+    HTTPError("https://project.invalid", 504, "gateway timeout", {}, None),
+])
+def test_request_retries_transient_errors_with_limit(monkeypatch, method, failures, error):
+    import sync_to_supabase as sync
+    client = SupabaseRest("https://project.invalid", "placeholder")
+    calls, sleeps = [], []
+    def urlopen(request, timeout):
+        calls.append((request, timeout))
+        if len(calls) <= failures:
+            raise error
+        return BytesIO(b"[]")
+    monkeypatch.setattr(sync, "urlopen", urlopen)
+    monkeypatch.setattr(sync.time, "sleep", sleeps.append)
+    rows = [{"id": uid("retry")}]
+    if failures == 3:
+        expected_error = RuntimeError if isinstance(error, HTTPError) else type(error)
+        with pytest.raises(expected_error):
+            client.request("lessons", {"on_conflict": "id"}, method, rows,
+                           {"Prefer": "resolution=merge-duplicates,return=minimal"})
+    else:
+        assert client.request("lessons", {"on_conflict": "id"}, method, rows,
+                              {"Prefer": "resolution=merge-duplicates,return=minimal"}) == []
+    assert len(calls) == 3
+    assert all(timeout == 120 for _, timeout in calls)
+    assert all(request is calls[0][0] for request, _ in calls)
+    assert calls[0][0].data == json.dumps(rows, ensure_ascii=False).encode("utf-8")
+    assert calls[0][0].get_method() == method
+    assert calls[0][0].get_header("Prefer") == "resolution=merge-duplicates,return=minimal"
+    assert sleeps == [1, 3]
+
+
+def test_request_does_not_retry_http_400(monkeypatch):
+    import sync_to_supabase as sync
+    calls, sleeps = [], []
+    def urlopen(request, timeout):
+        calls.append(request)
+        raise HTTPError(request.full_url, 400, "bad request", {}, None)
+    monkeypatch.setattr(sync, "urlopen", urlopen)
+    monkeypatch.setattr(sync.time, "sleep", sleeps.append)
+    with pytest.raises(RuntimeError, match="Supabase lessons: HTTP 400"):
+        SupabaseRest("https://project.invalid", "placeholder").request("lessons", {})
+    assert len(calls) == 1
+    assert sleeps == []
 
 
 def test_sync_refuses_personal_card_collision_and_forbidden_tables(content_fixture):
