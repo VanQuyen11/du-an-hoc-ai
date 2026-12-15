@@ -8,6 +8,7 @@ export async function cleanup(): Promise<void> {
   if (!process.env.E2E_STATE_FILE || !existsSync(statePath())) return
   const state = readState()
   const failures: string[] = []
+  const groupIds: string[] = []
   const attempt = async (label: string, work: () => Promise<unknown>) => {
     try { await work() } catch { failures.push(label) }
   }
@@ -31,6 +32,15 @@ export async function cleanup(): Promise<void> {
     }
     const ids = [...new Set(Object.values(state.accounts).flatMap((value) => value.id ? [value.id] : []))]
     if (ids.length) {
+      await attempt('delete study groups created by temporary users', async () => {
+        const groups = await backend.rest<Array<{ id: string }>>('study_groups', {
+          owner_id: `in.(${ids.join(',')})`, select: 'id',
+        })
+        groupIds.push(...groups.map((group) => group.id))
+        await backend.rest('study_groups', {
+          owner_id: `in.(${ids.join(',')})`,
+        }, { method: 'DELETE' })
+      })
       await attempt('delete invitations tied to temporary users', () => backend.rest('invitations', {
         or: `(created_by.in.(${ids.join(',')}),used_by.in.(${ids.join(',')}))`,
       }, { method: 'DELETE' }))
@@ -39,12 +49,31 @@ export async function cleanup(): Promise<void> {
       await attempt(`delete temporary user ${id} and cascaded personal rows`, () => backend.request(`/auth/v1/admin/users/${id}`, { method: 'DELETE' }))
     }
     if (ids.length) {
-      for (const table of ['profiles', 'notes', 'learning_progress', 'quiz_attempts', 'flashcard_reviews']) {
+      for (const [table, column] of [
+        ['profiles', 'id'],
+        ['notes', 'user_id'],
+        ['learning_progress', 'user_id'],
+        ['quiz_attempts', 'user_id'],
+        ['flashcard_reviews', 'user_id'],
+        ['study_groups', 'owner_id'],
+        ['group_members', 'user_id'],
+        ['group_threads', 'author_id'],
+        ['group_comments', 'author_id'],
+        ['group_note_shares', 'user_id'],
+      ] as const) {
         await attempt(`verify cleanup of ${table}`, async () => {
           const rows = await backend.rest<Array<Record<string, unknown>>>(table, {
-            [table === 'profiles' ? 'id' : 'user_id']: `in.(${ids.join(',')})`, select: '*', limit: '1',
+            [column]: `in.(${ids.join(',')})`, select: '*', limit: '1',
           })
           if (rows.length) throw new Error('Rows remain.')
+        })
+      }
+      if (groupIds.length) {
+        await attempt('verify cleanup of group_goals', async () => {
+          const rows = await backend.rest<Array<{ id: string }>>('group_goals', {
+            group_id: `in.(${groupIds.join(',')})`, select: 'id', limit: '1',
+          })
+          if (rows.length) throw new Error('Group goals remain.')
         })
       }
       await attempt('verify invitation cleanup', async () => {
@@ -62,6 +91,7 @@ export async function cleanup(): Promise<void> {
         writeFileSync(fileURLToPath(new URL('../test-results/cleanup-pending.json', import.meta.url)), JSON.stringify({
           runId: state.runId,
           userIds: Object.values(state.accounts).flatMap((value) => value.id ? [value.id] : []),
+          groupIds,
           pendingAccountNames: Object.entries(state.accounts).filter(([, value]) => !value.id).map(([name]) => name),
           lessonEdits: readState().lessonEdits,
           failures,
