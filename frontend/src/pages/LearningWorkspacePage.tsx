@@ -37,6 +37,7 @@ import { WorkspaceRightPanel } from '@/features/learning/WorkspaceRightPanel'
 import { useFocusMode } from '@/features/learning/FocusModeContext'
 import { PomodoroTimer } from '@/features/learning/PomodoroTimer'
 import { LessonQuiz } from '@/features/quizzes/LessonQuiz'
+import { LessonDiscussionsPanel } from '@/features/groups/LessonDiscussionsPanel'
 import {
   YouTubePlayer,
   type YouTubePlayerHandle,
@@ -576,6 +577,8 @@ export default function LearningWorkspacePage() {
             ) : null}
 
             <Separator />
+
+            {user ? <LessonDiscussionsPanel key={lesson.id} lessonId={lesson.id} /> : null}
 
             <footer className="flex flex-col gap-3 pb-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">

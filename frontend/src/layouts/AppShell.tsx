@@ -11,6 +11,7 @@ import {
   Map as MapIcon,
   Menu,
   User as UserIcon,
+  Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,7 @@ const NAV_ITEMS = [
   { to: '/roadmap', label: 'Lộ trình', icon: MapIcon, end: false },
   { to: '/review', label: 'Ôn tập', icon: Layers, end: false },
   { to: '/stats', label: 'Thống kê', icon: BarChart3, end: false },
+  { to: '/groups', label: 'Nhóm học tập', icon: Users, end: false },
 ]
 
 export function AppShell() {

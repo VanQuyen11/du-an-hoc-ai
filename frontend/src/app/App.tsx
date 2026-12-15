@@ -24,7 +24,9 @@ const ReviewPage = lazy(() => import('@/pages/ReviewPage'))
 const StatsPage = lazy(() => import('@/pages/StatsPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 const SearchPage = lazy(() => import('@/pages/SearchPage'))
-const AdminPage = lazy(() => import('@/pages/AdminPage'))
+const AdminPage = lazy(() => import('@/features/admin/AdminPanel'))
+const GroupsPage = lazy(() => import('@/pages/GroupsPage'))
+const GroupDetailPage = lazy(() => import('@/pages/GroupDetailPage'))
 
 function createAppQueryClient() {
   return new QueryClient({
@@ -69,6 +71,8 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="/search" element={<LazyRoute><SearchPage /></LazyRoute>} />
+          <Route path="/groups" element={<LazyRoute><GroupsPage /></LazyRoute>} />
+          <Route path="/groups/:groupId" element={<LazyRoute><GroupDetailPage /></LazyRoute>} />
           <Route element={<AdminRoute />}>
             <Route path="/admin" element={<LazyRoute><AdminPage /></LazyRoute>} />
           </Route>

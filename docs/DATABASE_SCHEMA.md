@@ -140,3 +140,42 @@ Policy RESTRICTIVE `active_account` yêu cầu `is_active()` cho mọi thao tác
 Frontend có /admin với 5 tab, guard và nav chỉ cho admin; server luôn kiểm tra quyền. Sửa lessons chỉ title/summary/content_md; preview dùng LessonMarkdown. Videos chỉ nhận HTTPS URL thuộc YouTube/youtu.be và chuẩn hóa thành youtube_id 11 ký tự; gắn bổ sung bằng lesson_videos, không đổi policy admin ghi nội dung. /register?code=... điền sẵn mã mời. /search?q=... và palette Ctrl+K/Cmd+K dùng debounce 250 ms, filter loại, marker highlight an toàn và điều hướng bàn phím.
 
 `supabase/tests/round4.sql` là bộ kiểm tra riêng trong transaction/rollback, chạy sau migrations 0001–0005: isolation tìm kiếm student/admin, bỏ dấu và route, anonymous, quyền RPC quản trị, hash/expiry/revoke của lời mời, tài khoản khóa không ghi progress/notes/cards hoặc gọi RPC quiz/review. Chưa chạy bộ SQL vì môi trường chưa có PostgreSQL/Supabase. Handler có kiểm tra mock tại `supabase/functions/admin-users/index.test.mjs`; dùng `node --test --test-isolation=none` khi sandbox Windows chặn child process. Các kiểm tra mock không thay thế kiểm tra Auth/Postgres thực tế.
+
+## Nhóm học tập (migration 0006)
+
+Migration mới `202612150006_groups.sql` bổ sung các bảng dưới đây; không sửa migrations 0001–0005 đã áp dụng.
+
+| Bảng | Dữ liệu và giới hạn |
+| --- | --- |
+| study_groups | id, owner_id, name (1–100 ký tự sau trim), description (tối đa 2.000), invite_code_hash (SHA-256 hex), invite_expires_at (NULL: không hết hạn), created_at |
+| group_members | Khóa chính group_id/user_id; progress_shared mặc định false; joined_at |
+| group_threads | group_id, lesson_id, author_id; title 1–200, body_md 1–20.000; is_question; accepted_comment_id; created_at/updated_at |
+| group_comments | thread_id, author_id, parent_id; body_md 1–10.000; created_at/updated_at; chỉ một cấp trả lời |
+| group_note_shares | Khóa chính group_id/note_id, user_id, created_at; chỉ chia sẻ ghi chú caller sở hữu |
+| group_goals | group_id, title 1–300, module_id tùy chọn, due_date; module_id NULL tính trên tất cả bài học |
+
+Tất cả bảng bật RLS và có policy RESTRICTIVE `active_account` cho mọi thao tác authenticated. `is_group_member(uuid)`, `is_group_owner(uuid)` và `can_read_group_thread(uuid)` là SECURITY DEFINER STABLE với `set search_path = ''`, kiểm tra tài khoản hoạt động. Các RPC SECURITY DEFINER cũng đặt search_path rỗng; chỉ authenticated được EXECUTE. Anonymous không có quyền đọc bảng hoặc gọi RPC nhóm.
+
+Thành viên được đọc nhóm, danh sách thành viên, thảo luận, bình luận, liên kết chia sẻ ghi chú và mục tiêu trong nhóm. Tác giả đang là thành viên được sửa/xóa bài hoặc bình luận của mình. Chỉ cấp INSERT/UPDATE các cột nội dung cần thiết; client không được đổi tác giả, nhóm, bài học, quan hệ trả lời hay đáp án trực tiếp. Chủ nhóm quản lý mục tiêu và có thể xóa nhóm. Admin hoạt động được liệt kê/xóa bất kỳ nhóm, bài viết hoặc bình luận; quyền kiểm duyệt không mở quyền đọc ghi chú cá nhân hay lịch sử học tập. Các index phục vụ membership theo user, threads theo group/lesson/time, comments theo thread/time, shares theo note/member và goals theo group/date.
+
+Khóa ngoại deferred `study_groups(id, owner_id)` tới `group_members(group_id,user_id)` bảo đảm chủ nhóm luôn có membership. Group, member và nội dung phụ thuộc được dọn bằng cascade khi xóa nhóm. Xóa membership cũng thu hồi mọi liên kết ghi chú người đó chia sẻ trong nhóm. Xóa bài viết xóa các bình luận; xóa bình luận cha xóa trả lời, và đáp án được chọn tự về NULL nếu bình luận đó bị xóa. Trigger kiểm tra parent thuộc cùng thread và chưa phải trả lời; grant chỉ cho sửa body nên không thể tạo chu trình bằng UPDATE.
+
+| RPC | Hợp đồng |
+| --- | --- |
+| create_study_group(p_name, p_description default '') | Tạo nhóm và membership chủ nhóm trong cùng transaction; trả group_id/code một lần; mã mặc định hết hạn sau 7 ngày |
+| join_study_group(p_code) | Nhận mã hex 64 ký tự, hash phía server; từ chối mã sai/thu hồi/hết hạn; tham gia lại khi đã là thành viên là idempotent |
+| rotate_group_code(p_group_id, p_days default 7, p_revoke default false) | Chỉ chủ nhóm; p_days 1–30 hoặc NULL để không hết hạn; sinh mã mới và vô hiệu mã cũ; p_revoke=true đặt hash NULL, trả NULL |
+| transfer_group_ownership(p_group_id, p_user_id) | Chỉ chủ nhóm; đích phải là thành viên hoạt động; chuyển quyền và thu hồi mã mời cũ |
+| remove_group_member(p_group_id, p_user_id) | Thành viên tự rời hoặc chủ nhóm xóa thành viên; cấm xóa membership chủ nhóm trước khi chuyển quyền/xóa nhóm; khi chủ nhóm xóa người khác, thu hồi mã mời hiện tại để ngăn tham gia lại bằng mã cũ |
+| mark_group_answer(p_thread_id, p_comment_id) | Tác giả thread hoặc chủ nhóm, đang là thành viên; chỉ thread câu hỏi; comment phải thuộc thread; NULL để bỏ chọn |
+| get_group_members(p_group_id) | Chỉ thành viên; user_id/display_name/progress_shared/joined_at; không mở RLS profiles hoặc lộ email |
+| get_group_shared_notes(p_group_id) | Chỉ thành viên; trả note_id/user_id/lesson_id/body_md/created_at của các ghi chú đã chủ động chia sẻ; bỏ qua tài khoản chia sẻ bị khóa |
+| get_group_goal_progress(p_group_id) | Chỉ thành viên; goal_id/user_id/completed/total; chỉ đếm bài hoàn thành cho thành viên đang opt-in và hoạt động; không trả điểm quiz, lịch sử hoặc trạng thái từng bài |
+
+Các thao tác join/rotate/transfer/remove khóa hàng nhóm để tuần tự hóa thay đổi membership và mã mời. Join kiểm tra hạn mã sau khi lấy khóa hàng. Mã ngẫu nhiên sinh phía server từ hai UUID; chỉ SHA-256 được lưu. Column grant SELECT trên study_groups chỉ cho metadata an toàn, không cho đọc invite_code_hash kể cả admin; SELECT * bị từ chối. UI giữ mã trong state tạm và cho ẩn mã.
+
+RLS của notes và learning_progress không thay đổi. Việc chia sẻ ghi chú là INSERT rõ ràng vào group_note_shares, thu hồi bằng DELETE; RPC đọc nội dung hiện tại của đúng ghi chú đã chia sẻ và xác minh lại chủ sở hữu. Mỗi thành viên tự bật/tắt progress_shared bằng column grant UPDATE trên membership của mình; mặc định tắt. Chỉ tổng số bài hoàn thành trong phạm vi mục tiêu được công bố khi bật. Khi tắt hoặc bị xóa khỏi nhóm, RPC không trả tiến độ của người đó.
+
+Frontend có /groups, /groups/:groupId, panel Thảo luận theo bài học/nhóm và tab Nhóm trong quản trị. Nội dung thảo luận/bình luận/ghi chú chia sẻ dùng LessonMarkdown hiện có, không bật raw HTML. `search_all` được giữ nguyên: chưa thêm group threads/comments vì cần mở rộng hợp đồng kind và điều hướng tìm kiếm ngoài phạm vi các file được sở hữu trong vòng này; mọi bảo đảm và cấu hình search_path của migration 0005 được giữ nguyên.
+
+`supabase/tests/round6.sql` chạy riêng sau migrations 0001–0006 bằng `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/round6.sql`, dùng BEGIN/ROLLBACK. Bộ kiểm tra gồm isolation non-member/member, ghi chú chưa chia sẻ, thu hồi chia sẻ/opt-in, quyền cột hash, mã sai/rotate/revoke/expire, trả lời một cấp, quyền chọn đáp án, chủ nhóm không được rời, mất quyền sau khi bị xóa, kiểm duyệt admin và tài khoản bị khóa. Chưa chạy SQL trong môi trường này: thiếu psql/Supabase CLI và Docker daemon không chạy. Không áp dụng migration vào database thật trong phiên này.
