@@ -1,10 +1,16 @@
 import { isValidElement, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import rehypeHighlight from 'rehype-highlight'
+import 'katex/dist/katex.min.css'
 import { slugifyHeading } from '@/lib/markdown'
+import { cn } from '@/lib/utils'
 
 interface LessonMarkdownProps {
   content: string
+  className?: string
 }
 
 function extractTextFromNode(node: ReactNode): string {
@@ -40,7 +46,7 @@ function isSafeHref(href: string | undefined): boolean {
   }
 }
 
-export function LessonMarkdown({ content }: LessonMarkdownProps) {
+export function LessonMarkdown({ content, className }: LessonMarkdownProps) {
   const seenHeadingIds = new Map<string, number>()
 
   const getNextHeadingId = (children: ReactNode): string => {
@@ -78,8 +84,15 @@ export function LessonMarkdown({ content }: LessonMarkdownProps) {
   }
 
   return (
-    <div className="lesson-prose">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+    <div className={cn('lesson-prose', className)}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[
+          [rehypeKatex, { throwOnError: false, strict: 'ignore' }],
+          [rehypeHighlight, { detect: true, ignoreMissing: true }],
+        ]}
+        components={components}
+      >
         {content}
       </ReactMarkdown>
     </div>

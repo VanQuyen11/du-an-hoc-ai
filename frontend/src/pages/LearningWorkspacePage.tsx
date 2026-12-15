@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   ArrowLeft,
@@ -33,7 +33,11 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { LessonMarkdown } from '@/features/learning/LessonMarkdown'
 import { WorkspaceSidebar } from '@/features/learning/WorkspaceSidebar'
 import { WorkspaceRightPanel } from '@/features/learning/WorkspaceRightPanel'
-import { LazyYouTubeEmbed } from '@/features/videos/LazyYouTubeEmbed'
+import { LessonQuiz } from '@/features/quizzes/LessonQuiz'
+import {
+  YouTubePlayer,
+  type YouTubePlayerHandle,
+} from '@/features/videos/YouTubePlayer'
 import { useCourseBySlug } from '@/services/courses'
 import { useLessonExtras } from '@/services/lessons'
 import { useLearningProgress, useUpsertProgress } from '@/services/progress'
@@ -73,6 +77,7 @@ export default function LearningWorkspacePage() {
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false)
   const [mobileRightOpen, setMobileRightOpen] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
+  const playerRef = useRef<YouTubePlayerHandle | null>(null)
 
   const courseQuery = useCourseBySlug(courseSlug, Boolean(user))
   const progressQuery = useLearningProgress(user?.id, Boolean(user))
@@ -110,6 +115,25 @@ export default function LearningWorkspacePage() {
     () => extractMarkdownHeadings(currentItem?.lesson.content_md),
     [currentItem?.lesson.content_md],
   )
+
+  const sourceDocumentTitles = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const source of extrasQuery.data?.sources ?? []) {
+      if (source.document) {
+        map[source.document.id] = source.document.title
+      }
+    }
+    return map
+  }, [extrasQuery.data?.sources])
+
+  const handleGetCurrentVideoSeconds = useCallback(
+    () => playerRef.current?.getCurrentTime() ?? 0,
+    [],
+  )
+
+  const handleSeekVideo = useCallback((seconds: number) => {
+    playerRef.current?.seekTo(seconds)
+  }, [])
 
   useEffect(() => {
     if (!focusMode) {
@@ -211,9 +235,25 @@ export default function LearningWorkspacePage() {
       userId: user.id,
       lessonId: lesson.id,
       status: 'in_progress',
-      lastVideoSeconds: 0,
+      lastVideoSeconds: progressMap.get(lesson.id)?.last_video_seconds ?? 0,
     })
   }
+
+  const handleSaveVideoPosition = (seconds: number) => {
+    if (!user) {
+      return
+    }
+    upsertProgress.mutate({
+      userId: user.id,
+      lessonId: lesson.id,
+      status: lessonStatus === 'completed' ? 'completed' : 'in_progress',
+      lastVideoSeconds: Math.max(0, Math.floor(seconds)),
+    })
+  }
+
+  const lessonVideos = extrasQuery.data?.videos ?? []
+  const hasVideo = lessonVideos.length > 0
+  const savedVideoSeconds = progressMap.get(lesson.id)?.last_video_seconds ?? 0
 
   return (
     <div
@@ -327,9 +367,21 @@ export default function LearningWorkspacePage() {
                     <SheetTitle>Công cụ học tập</SheetTitle>
                   </SheetHeader>
                   <WorkspaceRightPanel
+                    lessonId={lesson.id}
+                    lessonTitle={lesson.title}
+                    lessonSlug={lesson.slug}
+                    userId={user?.id ?? ''}
                     headings={headings}
                     sources={extrasQuery.data?.sources ?? []}
                     sourcesLoading={extrasQuery.isLoading}
+                    sourcesError={extrasQuery.isError}
+                    onRetrySources={() => void extrasQuery.refetch()}
+                    hasVideo={hasVideo}
+                    getCurrentVideoSeconds={handleGetCurrentVideoSeconds}
+                    onSeekVideo={(seconds) => {
+                      handleSeekVideo(seconds)
+                      setMobileRightOpen(false)
+                    }}
                     onSelectHeading={() => setMobileRightOpen(false)}
                   />
                 </SheetContent>
@@ -440,10 +492,13 @@ export default function LearningWorkspacePage() {
               </section>
             ) : null}
 
-            {extrasQuery.data && extrasQuery.data.videos.length > 0 ? (
-              <LazyYouTubeEmbed
-                videos={extrasQuery.data.videos}
+            {hasVideo ? (
+              <YouTubePlayer
+                ref={playerRef}
+                videos={lessonVideos}
+                initialSeconds={savedVideoSeconds}
                 onPlay={handleVideoPlay}
+                onSavePosition={handleSaveVideoPosition}
               />
             ) : null}
 
@@ -475,6 +530,14 @@ export default function LearningWorkspacePage() {
                   ))}
                 </ul>
               </section>
+            ) : null}
+
+            {user ? (
+              <LessonQuiz
+                lessonId={lesson.id}
+                userId={user.id}
+                documentTitles={sourceDocumentTitles}
+              />
             ) : null}
 
             <Separator />
@@ -539,9 +602,18 @@ export default function LearningWorkspacePage() {
           >
             <div className="sticky top-12 h-[calc(100dvh-6.5rem)]">
               <WorkspaceRightPanel
+                lessonId={lesson.id}
+                lessonTitle={lesson.title}
+                lessonSlug={lesson.slug}
+                userId={user?.id ?? ''}
                 headings={headings}
                 sources={extrasQuery.data?.sources ?? []}
                 sourcesLoading={extrasQuery.isLoading}
+                sourcesError={extrasQuery.isError}
+                onRetrySources={() => void extrasQuery.refetch()}
+                hasVideo={hasVideo}
+                getCurrentVideoSeconds={handleGetCurrentVideoSeconds}
+                onSeekVideo={handleSeekVideo}
               />
             </div>
           </aside>

@@ -17,6 +17,7 @@ import { ErrorState } from '@/components/feedback/ErrorState'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useCoursesWithStructure } from '@/services/courses'
 import { useLearningProgress } from '@/services/progress'
+import { useReviewQueue } from '@/services/flashcards'
 import {
   buildProgressMap,
   computeCourseProgress,
@@ -45,6 +46,7 @@ export default function DashboardPage() {
   const { user, profile } = useAuth()
   const coursesQuery = useCoursesWithStructure(Boolean(user))
   const progressQuery = useLearningProgress(user?.id, Boolean(user))
+  const reviewQueueQuery = useReviewQueue(100, Boolean(user))
 
   const greetingName = profile?.display_name?.trim() || user?.email?.split('@')[0] || 'bạn'
 
@@ -69,6 +71,7 @@ export default function DashboardPage() {
 
   const courses = coursesQuery.data ?? []
   const progressRows = progressQuery.data ?? []
+  const dueCardsCount = reviewQueueQuery.data?.length ?? 0
   const progressMap = buildProgressMap(progressRows)
   const summary = computeOverallProgress(courses, progressRows)
 
@@ -103,38 +106,68 @@ export default function DashboardPage() {
       </header>
 
       {!hasLearningActivity ? (
-        <EmptyState
-          icon={Compass}
-          title={
-            courses.length > 0
-              ? 'Bạn chưa bắt đầu bài học nào'
-              : 'Chưa có dữ liệu học tập'
-          }
-          description={
-            courses.length > 0
-              ? 'Tiến độ và thống kê học tập sẽ tự động cập nhật khi bạn mở và hoàn thành bài học đầu tiên.'
-              : 'Hiện chưa có khóa học nào được xuất bản trong hệ thống. Khi khóa học sẵn sàng, bạn có thể bắt đầu ngay tại đây.'
-          }
-          action={
-            courses.length > 0 ? (
-              <Button asChild>
-                <Link to="/courses">
-                  <BookOpen className="size-4" aria-hidden="true" />
-                  Khám phá thư viện khóa học
-                </Link>
-              </Button>
-            ) : (
-              <Button variant="outline" asChild>
-                <Link to="/courses">Xem thư viện khóa học</Link>
-              </Button>
-            )
-          }
-        />
+        <div className="space-y-6">
+          <EmptyState
+            icon={Compass}
+            title={
+              courses.length > 0
+                ? 'Bạn chưa bắt đầu bài học nào'
+                : 'Chưa có dữ liệu học tập'
+            }
+            description={
+              courses.length > 0
+                ? 'Tiến độ và thống kê học tập sẽ tự động cập nhật khi bạn mở và hoàn thành bài học đầu tiên.'
+                : 'Hiện chưa có khóa học nào được xuất bản trong hệ thống. Khi khóa học sẵn sàng, bạn có thể bắt đầu ngay tại đây.'
+            }
+            action={
+              courses.length > 0 ? (
+                <Button asChild>
+                  <Link to="/courses">
+                    <BookOpen className="size-4" aria-hidden="true" />
+                    Khám phá thư viện khóa học
+                  </Link>
+                </Button>
+              ) : (
+                <Button variant="outline" asChild>
+                  <Link to="/courses">Xem thư viện khóa học</Link>
+                </Button>
+              )
+            }
+          />
+
+          <section
+            aria-label="Flashcard cần ôn"
+            className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                Flashcard cần ôn hôm nay
+              </p>
+              {reviewQueueQuery.isLoading ? (
+                <Skeleton className="h-7 w-24" />
+              ) : reviewQueueQuery.isError ? (
+                <p className="text-sm text-destructive">
+                  Không thể tải số thẻ cần ôn.
+                </p>
+              ) : (
+                <p className="text-xl font-semibold tracking-tight text-foreground">
+                  {dueCardsCount} thẻ đến hạn
+                </p>
+              )}
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/review">
+                <span>Mở ôn tập</span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </section>
+        </div>
       ) : (
         <>
           <section
             aria-label="Thống kê tiến độ"
-            className="grid gap-4 sm:grid-cols-3"
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
             <div className="rounded-lg border border-border bg-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
@@ -183,6 +216,36 @@ export default function DashboardPage() {
               <p className="mt-2 text-xs text-muted-foreground">
                 Dựa trên lịch sử học của tài khoản này
               </p>
+            </div>
+
+            <div className="rounded-lg border border-border bg-card p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <span>Flashcard cần ôn</span>
+                <Layers className="size-4 text-primary" aria-hidden="true" />
+              </div>
+              {reviewQueueQuery.isLoading ? (
+                <Skeleton className="mt-2 h-8 w-20" />
+              ) : reviewQueueQuery.isError ? (
+                <p className="mt-2 text-xs text-destructive">
+                  Không thể tải hàng đợi ôn tập.
+                </p>
+              ) : (
+                <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+                  {dueCardsCount}
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">
+                    thẻ đến hạn
+                  </span>
+                </p>
+              )}
+              <div className="mt-2">
+                <Link
+                  to="/review"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  <span>Đi tới ôn tập</span>
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           </section>
 

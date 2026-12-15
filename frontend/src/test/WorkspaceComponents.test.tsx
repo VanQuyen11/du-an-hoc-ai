@@ -1,57 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { LazyYouTubeEmbed } from '@/features/videos/LazyYouTubeEmbed'
 import { LessonMarkdown } from '@/features/learning/LessonMarkdown'
-
-describe('LazyYouTubeEmbed', () => {
-  it('không render gì khi bài học không có video', () => {
-    const { container } = render(<LazyYouTubeEmbed videos={[]} />)
-    expect(container.firstChild).toBeNull()
-  })
-
-  it('chỉ tải iframe youtube-nocookie.com sau khi người dùng nhấn phát', async () => {
-    const user = userEvent.setup()
-    const onPlay = vi.fn()
-
-    const { container } = render(
-      <LazyYouTubeEmbed
-        onPlay={onPlay}
-        videos={[
-          {
-            lesson_id: 'l1',
-            video_id: 'v1',
-            role: 'primary',
-            score: 0.95,
-            reason: 'Giải thích trực quan',
-            video: {
-              id: 'v1',
-              youtube_id: 'dQw4w9WgXcQ',
-              title: 'Bài giảng minh họa',
-              channel: 'Kênh học thuật',
-              duration_seconds: 620,
-              language: 'vi',
-              status: 'verified',
-              verified_at: '2026-01-01T00:00:00Z',
-            },
-          },
-        ]}
-      />,
-    )
-
-    expect(container.querySelector('iframe')).toBeNull()
-    expect(screen.getByRole('img', { name: 'Bài giảng minh họa' })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Phát video: Bài giảng minh họa' }))
-
-    const iframe = container.querySelector('iframe')
-    expect(iframe).not.toBeNull()
-    expect(iframe?.getAttribute('src')).toContain(
-      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
-    )
-    expect(onPlay).toHaveBeenCalledTimes(1)
-  })
-})
 
 describe('LessonMarkdown', () => {
   it('không thực thi hoặc chèn HTML thô từ Markdown', () => {
@@ -67,5 +16,22 @@ describe('LessonMarkdown', () => {
       'id',
       'tong-quan',
     )
+  })
+
+  it('hiển thị công thức LaTeX bằng KaTeX và tô màu khối mã nguồn', () => {
+    const { container } = render(
+      <LessonMarkdown
+        content={
+          'Công thức $E = mc^2$ và:\n\n$$\n\\sum_{i=1}^{n} x_i\n$$\n\n```python\ndef add(a, b):\n    return a + b\n```'
+        }
+      />,
+    )
+
+    expect(container.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelector('.katex-display')).not.toBeNull()
+    const codeEl = container.querySelector('pre code')
+    expect(codeEl).not.toBeNull()
+    expect(codeEl?.className).toContain('hljs')
+    expect(container.querySelector('.hljs-keyword')).not.toBeNull()
   })
 })
