@@ -143,7 +143,9 @@ export async function handler(request: Request): Promise<Response> {
       try {
         return await gemini(models.generation, "generateContent", body);
       } catch (error) {
-        if (!(error instanceof GeminiError) || error.status !== 503) throw error;
+        if (!(error instanceof GeminiError)) throw error;
+        if (error.status === 429) break;
+        if (error.status !== 503) throw error;
         if (attempt === 0) {
           await new Promise((resolve) => setTimeout(resolve, generationRetryDelayMs));
           overall.throwIfAborted();

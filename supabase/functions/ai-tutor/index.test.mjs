@@ -187,8 +187,53 @@ test("generation quota after lexical fallback returns provider_quota and release
   assert.equal(calls.at(-1).body.p_request_id, requestId);
   assert.equal(calls.at(-1).body.p_answer, undefined);
   assert.equal(calls.filter((call) => call.url.endsWith("finish_ai_request")).length, 1);
-  assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 1);
+  assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 2);
 });
+
+for (const overloaded of [false, true]) {
+  test(`primary 429${overloaded ? " after a 503" : ""} falls back once to lite without thinkingConfig`, async () => {
+    let attempts = 0;
+    overrides.generate = (call) => {
+      if (call.url.endsWith("/gemini-3.5-flash-lite:generateContent")) return generatedReply();
+      return reply({}, ++attempts === 1 && overloaded ? 503 : 429);
+    };
+    const result = await handler(request());
+    assert.equal(result.status, 200);
+    const body = await result.json();
+    assert.equal(body.remaining, 19);
+    const generation = calls.filter((call) => call.url.includes(":generateContent"));
+    assert.deepEqual(generation.map((call) => call.url.split("/").at(-1)), [
+      ...Array(overloaded ? 2 : 1).fill("gemini-3.5-flash:generateContent"), "gemini-3.5-flash-lite:generateContent",
+    ]);
+    assert.equal(generation[0].body.generationConfig.thinkingConfig.thinkingBudget, 0);
+    assert.equal(Object.hasOwn(generation.at(-1).body.generationConfig, "thinkingConfig"), false);
+    const expected = structuredClone(generation[0].body);
+    delete expected.generationConfig.thinkingConfig;
+    assert.deepEqual(generation.at(-1).body, expected);
+    assert.equal(calls.filter((call) => call.url.endsWith("begin_ai_request")).length, 1);
+    assert.equal(calls.filter((call) => call.url.endsWith("finish_ai_request")).length, 1);
+    assert.equal(calls.at(-1).body.p_answer, body.content);
+    assert.equal(calls.at(-1).body.p_input_tokens, 123);
+    assert.equal(calls.at(-1).body.p_output_tokens, 45);
+  });
+}
+
+for (const status of [400, 429, 503]) {
+  test(`primary 429 followed by lite HTTP ${status} stops after one fallback`, async () => {
+    overrides.generate = (call) => reply({}, call.url.endsWith("/gemini-3.5-flash:generateContent") ? 429 : status);
+    const result = await handler(request());
+    assert.equal(result.status, 503);
+    assert.deepEqual(await result.json(), { error: status === 429 ? "provider_quota" : "ai_unavailable", remaining: 19 });
+    const generation = calls.filter((call) => call.url.includes(":generateContent"));
+    assert.deepEqual(generation.map((call) => call.url.split("/").at(-1)), [
+      "gemini-3.5-flash:generateContent", "gemini-3.5-flash-lite:generateContent",
+    ]);
+    assert.equal(Object.hasOwn(generation[1].body.generationConfig, "thinkingConfig"), false);
+    assert.equal(calls.filter((call) => call.url.endsWith("finish_ai_request")).length, 1);
+    assert.equal(calls.at(-1).body.p_request_id, requestId);
+    assert.equal(calls.at(-1).body.p_answer, undefined);
+  });
+}
 
 test("failed lexical retrieval releases the reservation without generation", async () => {
   overrides.embed = () => reply({}, 429);
@@ -251,12 +296,12 @@ test("persistent overload stops after two primary attempts and one lite attempt"
   assert.equal(calls.at(-1).body.p_answer, undefined);
 });
 
-for (const status of [400, 401, 403, 404, 429, 500, 502, 504]) {
+for (const status of [400, 401, 403, 404, 500, 502, 504]) {
   test(`generation HTTP ${status} never retries or falls back`, async () => {
     overrides.generate = () => reply({ error: { message: "overloaded" } }, status);
     const result = await handler(request());
     assert.equal(result.status, 503);
-    assert.equal((await result.json()).error, status === 429 ? "provider_quota" : "ai_unavailable");
+    assert.equal((await result.json()).error, "ai_unavailable");
     assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 1);
     assert.ok(calls.at(-1).url.endsWith("finish_ai_request"));
     assert.equal(calls.at(-1).body.p_answer, undefined);
@@ -264,15 +309,16 @@ for (const status of [400, 401, 403, 404, 429, 500, 502, 504]) {
 }
 
 for (const status of [400, 429]) {
-  test(`primary retry HTTP ${status} stops without lite fallback`, async () => {
+  test(`primary retry HTTP ${status} ${status === 429 ? "falls back once to lite" : "stops without lite fallback"}`, async () => {
     let attempts = 0;
     overrides.generate = () => reply({}, ++attempts === 1 ? 503 : status);
     const result = await handler(request());
     assert.equal(result.status, 503);
     assert.equal((await result.json()).error, status === 429 ? "provider_quota" : "ai_unavailable");
     const generation = calls.filter((call) => call.url.includes(":generateContent"));
-    assert.equal(generation.length, 2);
-    assert.ok(generation.every((call) => call.url.endsWith("/gemini-3.5-flash:generateContent")));
+    assert.equal(generation.length, status === 429 ? 3 : 2);
+    assert.ok(generation.slice(0, 2).every((call) => call.url.endsWith("/gemini-3.5-flash:generateContent")));
+    if (status === 429) assert.ok(generation[2].url.endsWith("/gemini-3.5-flash-lite:generateContent"));
   });
   test(`lite HTTP ${status} stops without another retry or model`, async () => {
     let attempts = 0;
