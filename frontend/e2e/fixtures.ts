@@ -35,10 +35,10 @@ export async function openTool(page: Page, name: string) {
 }
 
 export const test = base.extend<Fixtures, WorkerFixtures>({
-  backend: [async ({}, use) => { await use(new Backend(readEnvironment())) }, { scope: 'worker' }],
-  catalog: [async ({ backend }, use) => { await use(await loadCatalog(backend)) }, { scope: 'worker' }],
-  studentPage: async ({ page }, use) => { await login(page, account('student')); await use(page) },
-  adminPage: async ({ page }, use) => { await login(page, account('admin')); await use(page) },
+  backend: [async ({}, provide) => { await provide(new Backend(readEnvironment())) }, { scope: 'worker' }],
+  catalog: [async ({ backend }, provide) => { await provide(await loadCatalog(backend)) }, { scope: 'worker' }],
+  studentPage: async ({ page }, provide) => { await login(page, account('student')); await provide(page) },
+  adminPage: async ({ page }, provide) => { await login(page, account('admin')); await provide(page) },
 })
 
 export { expect }
