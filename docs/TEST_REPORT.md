@@ -89,18 +89,18 @@ Các lệnh kiểm tra được chọn đều thực thi được trong sandbox;
 
 ## E2E (Playwright)
 
-Bộ E2E trong `frontend/e2e/` chạy Chromium trên ứng dụng Vite tại `http://localhost:5174`, kết nối **dự án Supabase thật**. Chạy trong worktree `E:\du-an-hoc-ai-codex1`, nhánh `codex1/e2e`; dùng các package và Chromium đã cài, không cần cài thêm.
+Bộ E2E trong `frontend/e2e/` chạy Chromium trên ứng dụng Vite tại `http://localhost:5174`, kết nối **dự án Supabase thật**. Chạy trong worktree `E:\dự án học AI`, nhánh `master`; dùng các package và Chromium đã cài, không cần cài thêm.
 
 Chuẩn bị `frontend/.env.local` với `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY`. Tệp do `E2E_ENV_FILE` trỏ tới phải có `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_ANON_KEY` của cùng dự án. Setup dừng nếu thiếu biến hoặc hai cấu hình không khớp; không in hay ghi giá trị key.
 
 Chạy từ PowerShell:
 
 ```powershell
-Set-Location E:\du-an-hoc-ai-codex1\frontend
+Set-Location 'E:\dự án học AI\frontend'
 $env:E2E_ENV_FILE="E:\dự án học AI\.env"; npm run e2e
 ```
 
-Playwright tự chạy `npm run dev -- --port 5174 --strictPort`; cổng 5174 cần trống. Chỉ dùng một worker, không retry vì các test dùng chung database thật. Không chạy đồng thời nhiều lượt E2E trên cùng dự án vì test quản trị tạm sửa một tiêu đề bài học.
+Playwright tự chạy `npm run build && npm run preview -- --port 5174 --strictPort`; cổng 5174 cần trống. Chỉ dùng một worker, không retry vì các test dùng chung database thật. Không chạy đồng thời nhiều lượt E2E trên cùng dự án vì test quản trị tạm sửa một tiêu đề bài học.
 
 Setup tạo hai học viên và một quản trị viên tạm bằng GoTrue admin API, xác nhận email và nâng quyền quản trị qua REST. Test đăng ký tạo thêm một học viên bằng mã mời do quản trị viên tạm cấp qua RPC. Email có dạng `e2e-<random>@example.com`, mật khẩu được sinh ngẫu nhiên; credentials chỉ nằm trong bộ nhớ hoặc tệp bị Git bỏ qua dưới `frontend/test-results/`.
 
@@ -120,3 +120,9 @@ npx playwright test --list
 Kết quả trong sandbox: TypeScript pass; `playwright test --list` liệt kê 14 test trong 3 spec. Đã kiểm tra riêng bằng HTTP giả lập: phạm vi và thứ tự cleanup, tìm lại tài khoản khi request tạo user timeout, khôi phục tiêu đề, xóa tệp credentials khi cleanup lỗi, che credentials trong report và ZIP trace; tất cả pass. Các kiểm tra giả lập này không chứng minh tích hợp backend thật.
 
 **Chưa chạy suite với backend thật** vì cấu hình riêng của chủ sở hữu không có trong worktree và chưa xác minh truy cập mạng. Chủ sở hữu cần chạy lệnh E2E phía trên để xác nhận kết quả tích hợp.
+
+Production-preview follow-up: the E2E branch is now merged into master in the main checkout. The server has a 180-second startup/build timeout, backend readiness assertions wait up to 30 seconds, and each test has a default 90-second budget. One worker and zero retries remain. The dashboard and lesson fixtures wait for the exact route heading inside main. No sleeps or automatic recovery reloads were added.
+
+Admin investigation: /admin routes through AdminPanel to LessonsTab. fetchAdminLessons loads asynchronously, orders by title and limits the result to 1,000 rows. There is no module filter or pagination; the title filter operates on the loaded rows. This limit cannot exclude lessons from the current 180-lesson dataset. The owner's failure snapshot still shows the loading status and only the placeholder option at the 15-second deadline, supporting a slow query rather than proving an unreachable lesson. The test now waits for populated options and chooses an editable lesson actually offered by the UI; the admin-lessons annotation records UI and catalog counts. With more than 1,000 lessons, the current UI has no way to reach rows outside that limit. Application source was not changed.
+
+Validation of this follow-up is blocked by workspace permissions: TypeScript on the existing checkout passes. The unchanged suite lists 14 tests but --list exits with EPERM when writing playwright-report. Both write-access escalation requests were rejected with "approval request failed". The production changes are prepared as a patch but have not been applied, and the production suite has not been run. The owner's earlier two real runs reported 11 passed, 1 skipped (no videos), and 2 failed; those results do not validate the production changes.

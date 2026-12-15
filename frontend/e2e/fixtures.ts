@@ -17,12 +17,12 @@ export async function login(page: Page, value: Account): Promise<void> {
   await fillLogin(page, value)
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   await expect(page).toHaveURL('/')
-  await expect(page.getByRole('heading', { level: 1, name: `Xin chào, ${value.displayName}`, exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: `Xin chào, ${value.displayName}`, exact: true })).toBeVisible({ timeout: 30_000 })
 }
 
 export async function openLesson(page: Page, lesson: RoutedLesson): Promise<void> {
   await page.goto(lesson.path)
-  await expect(page.getByRole('heading', { level: 1, name: lesson.title, exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: lesson.title, exact: true })).toBeVisible({ timeout: 30_000 })
 }
 
 export async function openTool(page: Page, name: string) {
