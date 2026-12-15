@@ -91,6 +91,7 @@ describe('ReviewSession', () => {
     expect(
       screen.getByText('Thuật toán tối ưu hóa theo hướng ngược gradient.'),
     ).toBeInTheDocument()
+    const firstRotatingCard = screen.getByRole('button', { pressed: true }).firstElementChild
 
     await user.click(screen.getByRole('button', { name: /Dễ/i }))
 
@@ -105,6 +106,10 @@ describe('ReviewSession', () => {
     })
 
     expect(screen.getByText('Overfitting là gì?')).toBeInTheDocument()
+    const nextCard = screen.getByRole('button', { pressed: false })
+    expect(firstRotatingCard).not.toBeInTheDocument()
+    expect(nextCard).toHaveAccessibleName('Đang xem mặt trước, nhấn để lật xem đáp án')
+    expect(nextCard.firstElementChild).toHaveStyle({ transform: 'rotateY(0deg)' })
     await user.click(screen.getByRole('button', { name: 'Xem đáp án' }))
     await user.click(screen.getByRole('button', { name: /Quên/i }))
 

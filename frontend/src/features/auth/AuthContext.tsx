@@ -15,6 +15,8 @@ export interface AuthContextValue {
   user: User | null
   profile: ProfileRow | null
   isLoading: boolean
+  profileError?: string | null
+  retryProfile?: () => void
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
   updatePassword: (newPassword: string) => Promise<{ error: string | null }>
@@ -47,63 +49,118 @@ function mapAuthError(message: string): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
-  const [profile, setProfile] = useState<ProfileRow | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured)
-
-  const loadProfile = useCallback(async (userId: string) => {
-    if (!supabase) {
-      return
-    }
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle()
-    setProfile(data ?? null)
-  }, [])
+  const [isInitializing, setIsInitializing] = useState<boolean>(isSupabaseConfigured)
+  const [profileAttempt, setProfileAttempt] = useState(0)
+  const [profileState, setProfileState] = useState<{
+    userId: string | null
+    attempt: number
+    data: ProfileRow | null
+    error: string | null
+    pending: boolean
+  }>({ userId: null, attempt: 0, data: null, error: null, pending: false })
+  const userId = session?.user.id ?? null
+  const hasCurrentProfile = profileState.userId === userId && profileState.attempt === profileAttempt
+  const profile = hasCurrentProfile ? profileState.data : null
+  const profileError = hasCurrentProfile ? profileState.error : null
+  const isLoading = isInitializing || Boolean(userId && (!hasCurrentProfile || profileState.pending))
+  const retryProfile = useCallback(() => setProfileAttempt((attempt) => attempt + 1), [])
 
   useEffect(() => {
     if (!supabase) {
-      setIsLoading(false)
+      setIsInitializing(false)
       return
     }
 
     let isMounted = true
-
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!isMounted) {
-        return
-      }
-      setSession(data.session)
-      if (data.session?.user) {
-        void loadProfile(data.session.user.id).finally(() => {
-          if (isMounted) {
-            setIsLoading(false)
-          }
-        })
-      } else {
-        setProfile(null)
-        setIsLoading(false)
-      }
-    })
+    let receivedAuthEvent = false
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!isMounted) {
         return
       }
+      receivedAuthEvent = true
       setSession(nextSession)
-      if (nextSession?.user) {
-        void loadProfile(nextSession.user.id)
-      } else {
-        setProfile(null)
-      }
+      setIsInitializing(false)
     })
+
+    void supabase.auth.getSession().then(
+      ({ data }) => {
+        if (isMounted && !receivedAuthEvent) {
+          setSession(data.session)
+          setIsInitializing(false)
+        }
+      },
+      () => {
+        if (isMounted && !receivedAuthEvent) {
+          setIsInitializing(false)
+        }
+      },
+    )
 
     return () => {
       isMounted = false
       listener.subscription.unsubscribe()
     }
-  }, [loadProfile])
+  }, [])
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || !userId) {
+      setProfileState({ userId: null, attempt: profileAttempt, data: null, error: null, pending: false })
+      return
+    }
+
+    let active = true
+    const controller = new AbortController()
+    const pendingState = { userId, attempt: profileAttempt, data: null, error: null, pending: true }
+    setProfileState(pendingState)
+
+    const fail = () => {
+      if (!active) {
+        return
+      }
+      active = false
+      setProfileState({
+        ...pendingState,
+        pending: false,
+        error: 'Không thể tải hồ sơ học viên. Vui lòng thử lại.',
+      })
+    }
+
+    const timeout = setTimeout(() => {
+      fail()
+      controller.abort()
+    }, 10000)
+
+    const deferred = setTimeout(() => {
+      void (async () => {
+        try {
+          const { data, error } = await client
+            .from('profiles')
+            .select('*')
+            .eq('id', userId)
+            .abortSignal(controller.signal)
+            .maybeSingle()
+          if (error || !data) {
+            fail()
+          } else if (active) {
+            setProfileState({ ...pendingState, data, pending: false })
+          }
+        } catch {
+          fail()
+        } finally {
+          clearTimeout(timeout)
+        }
+      })()
+    }, 0)
+
+    return () => {
+      active = false
+      clearTimeout(deferred)
+      clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [userId, profileAttempt])
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) {
@@ -122,7 +179,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     await supabase.auth.signOut()
     setSession(null)
-    setProfile(null)
   }, [])
 
   const updatePassword = useCallback(async (newPassword: string) => {
@@ -143,6 +199,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: session?.user ?? null,
         profile,
         isLoading,
+        profileError,
+        retryProfile,
         signIn,
         signOut,
         updatePassword,

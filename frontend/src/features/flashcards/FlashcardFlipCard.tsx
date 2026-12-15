@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from 'framer-motion'
+import { useReducedMotion } from 'framer-motion'
 import { RotateCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { cn, formatPageRange } from '@/lib/utils'
@@ -22,60 +22,69 @@ export function FlashcardFlipCard({
   const prefersReducedMotion = useReducedMotion()
   const pageLabel = formatPageRange(card.page_start, card.page_end)
 
-  const motionProps = prefersReducedMotion
-    ? {
-        initial: { opacity: 1 },
-        animate: { opacity: 1 },
-        transition: { duration: 0 },
-      }
-    : {
-        initial: { opacity: 0, y: 6 },
-        animate: { opacity: 1, y: 0 },
-        transition: { duration: 0.16 },
-      }
-
   return (
     <button
       type="button"
       onClick={onToggleFlip}
       aria-pressed={flipped}
       aria-label={flipped ? 'Đang xem mặt sau, nhấn để lật về mặt trước' : 'Đang xem mặt trước, nhấn để lật xem đáp án'}
-      className={cn(
-        'group flex w-full flex-col justify-between rounded-lg border border-border bg-background text-left transition-colors hover:border-primary/60 focus-visible:outline-2',
-        compact ? 'min-h-44 p-4' : 'min-h-60 p-6',
-      )}
+      className="group block w-full rounded-lg text-left focus-visible:outline-2"
+      style={{ perspective: '1200px' }}
     >
-      <div className="flex w-full flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={flipped ? 'default' : 'secondary'} className="text-[11px]">
-            {flipped ? 'Mặt sau' : 'Mặt trước'}
-          </Badge>
-          <Badge variant="outline" className="text-[11px]">
-            {isPersonal ? 'Thẻ cá nhân' : 'Thẻ bài học'}
-          </Badge>
-          {pageLabel ? (
-            <span className="text-[11px] text-muted-foreground">{pageLabel}</span>
-          ) : null}
-        </div>
-        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground">
-          <RotateCw className="size-3" aria-hidden="true" />
-          <span>Lật thẻ</span>
-        </span>
-      </div>
+      <span
+        key={card.id}
+        className="grid w-full"
+        style={{
+          transformStyle: 'preserve-3d',
+          transform: `rotateY(${flipped ? 180 : 0}deg)`,
+          transition: prefersReducedMotion ? 'none' : 'transform 0.45s ease',
+        }}
+      >
+        {([false, true] as const).map((isBack) => (
+          <span
+            key={isBack ? 'back' : 'front'}
+            aria-hidden={flipped !== isBack}
+            className={cn(
+              'flex w-full flex-col justify-between rounded-lg border border-border bg-background group-hover:border-primary/60',
+              compact ? 'min-h-44 p-4' : 'min-h-60 p-6',
+            )}
+            style={{
+              gridArea: '1 / 1',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
+              transform: `rotateY(${isBack ? 180 : 0}deg)`,
+            }}
+          >
+            <span className="flex w-full flex-wrap items-center justify-between gap-2">
+              <span className="flex flex-wrap items-center gap-1.5">
+                <Badge variant={isBack ? 'default' : 'secondary'} className="text-[11px]">
+                  {isBack ? 'Mặt sau' : 'Mặt trước'}
+                </Badge>
+                <Badge variant="outline" className="text-[11px]">
+                  {isPersonal ? 'Thẻ cá nhân' : 'Thẻ bài học'}
+                </Badge>
+                {pageLabel ? (
+                  <span className="text-[11px] text-muted-foreground">{pageLabel}</span>
+                ) : null}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground">
+                <RotateCw className="size-3" aria-hidden="true" />
+                <span>Lật thẻ</span>
+              </span>
+            </span>
 
-      <div className={cn('my-4 w-full', compact ? 'text-sm' : 'text-base')}>
-        <motion.div
-          key={flipped ? `${card.id}-back` : `${card.id}-front`}
-          {...motionProps}
-          className="whitespace-pre-wrap break-words leading-relaxed text-foreground"
-        >
-          {flipped ? card.back : card.front}
-        </motion.div>
-      </div>
+            <span className={cn('my-4 w-full', compact ? 'text-sm' : 'text-base')}>
+              <span className="whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                {isBack ? card.back : card.front}
+              </span>
+            </span>
 
-      <p className="text-[11px] text-muted-foreground">
-        {flipped ? 'Nhấn vào thẻ để quay lại câu hỏi' : 'Nhấn vào thẻ để xem đáp án'}
-      </p>
+            <span className="text-[11px] text-muted-foreground">
+              {isBack ? 'Nhấn vào thẻ để quay lại câu hỏi' : 'Nhấn vào thẻ để xem đáp án'}
+            </span>
+          </span>
+        ))}
+      </span>
     </button>
   )
 }
