@@ -18,7 +18,9 @@ const DashboardPage = lazy(() => import('@/pages/DashboardPage'))
 const CoursesPage = lazy(() => import('@/pages/CoursesPage'))
 const CourseDetailPage = lazy(() => import('@/pages/CourseDetailPage'))
 const LearningWorkspacePage = lazy(() => import('@/pages/LearningWorkspacePage'))
+const RoadmapPage = lazy(() => import('@/pages/RoadmapPage'))
 const ReviewPage = lazy(() => import('@/pages/ReviewPage'))
+const StatsPage = lazy(() => import('@/pages/StatsPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 
 function createAppQueryClient() {
@@ -96,10 +98,26 @@ export function AppRoutes() {
             }
           />
           <Route
+            path="/roadmap"
+            element={
+              <LazyRoute>
+                <RoadmapPage />
+              </LazyRoute>
+            }
+          />
+          <Route
             path="/review"
             element={
               <LazyRoute>
                 <ReviewPage />
+              </LazyRoute>
+            }
+          />
+          <Route
+            path="/stats"
+            element={
+              <LazyRoute>
+                <StatsPage />
               </LazyRoute>
             }
           />

@@ -22,6 +22,7 @@ export default defineConfig({
           motion: ['framer-motion'],
           markdown: ['react-markdown', 'remark-gfm', 'remark-math', 'rehype-katex'],
           highlight: ['rehype-highlight'],
+          charts: ['recharts'],
         },
       },
     },

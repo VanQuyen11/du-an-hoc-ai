@@ -13,6 +13,7 @@ import {
   PanelLeft,
   PanelRight,
   Sparkles,
+  Timer,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -33,6 +34,8 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { LessonMarkdown } from '@/features/learning/LessonMarkdown'
 import { WorkspaceSidebar } from '@/features/learning/WorkspaceSidebar'
 import { WorkspaceRightPanel } from '@/features/learning/WorkspaceRightPanel'
+import { useFocusMode } from '@/features/learning/FocusModeContext'
+import { PomodoroTimer } from '@/features/learning/PomodoroTimer'
 import { LessonQuiz } from '@/features/quizzes/LessonQuiz'
 import {
   YouTubePlayer,
@@ -41,6 +44,7 @@ import {
 import { useCourseBySlug } from '@/services/courses'
 import { useLessonExtras } from '@/services/lessons'
 import { useLearningProgress, useUpsertProgress } from '@/services/progress'
+import { useActiveHeading } from '@/hooks/useActiveHeading'
 import { extractMarkdownHeadings } from '@/lib/markdown'
 import {
   buildProgressMap,
@@ -76,7 +80,13 @@ export default function LearningWorkspacePage() {
   const [rightOpen, setRightOpen] = useState(true)
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false)
   const [mobileRightOpen, setMobileRightOpen] = useState(false)
-  const [focusMode, setFocusMode] = useState(false)
+  const {
+    focusMode,
+    setFocusMode,
+    toggleFocusMode,
+    pomodoroVisible,
+    setPomodoroVisible,
+  } = useFocusMode()
   const playerRef = useRef<YouTubePlayerHandle | null>(null)
 
   const courseQuery = useCourseBySlug(courseSlug, Boolean(user))
@@ -115,6 +125,8 @@ export default function LearningWorkspacePage() {
     () => extractMarkdownHeadings(currentItem?.lesson.content_md),
     [currentItem?.lesson.content_md],
   )
+  const headingIds = useMemo(() => headings.map((h) => h.id), [headings])
+  const activeHeadingId = useActiveHeading(headingIds)
 
   const sourceDocumentTitles = useMemo(() => {
     const map: Record<string, string> = {}
@@ -146,7 +158,7 @@ export default function LearningWorkspacePage() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [focusMode])
+  }, [focusMode, setFocusMode])
 
   if (courseQuery.isLoading || progressQuery.isLoading) {
     return <WorkspaceSkeleton />
@@ -313,11 +325,25 @@ export default function LearningWorkspacePage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {focusMode ? (
+            <Button
+              type="button"
+              variant={pomodoroVisible ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={() => setPomodoroVisible(!pomodoroVisible)}
+              aria-pressed={pomodoroVisible}
+              className="gap-1.5 px-2.5 text-xs"
+            >
+              <Timer className="size-3.5" aria-hidden="true" />
+              <span>Pomodoro</span>
+            </Button>
+          ) : null}
+
           <Button
             type="button"
             variant={focusMode ? 'secondary' : 'ghost'}
             size="sm"
-            onClick={() => setFocusMode((prev) => !prev)}
+            onClick={toggleFocusMode}
             className="gap-1.5 px-2.5 text-xs"
           >
             {focusMode ? (
@@ -372,6 +398,7 @@ export default function LearningWorkspacePage() {
                     lessonSlug={lesson.slug}
                     userId={user?.id ?? ''}
                     headings={headings}
+                    activeHeadingId={activeHeadingId}
                     sources={extrasQuery.data?.sources ?? []}
                     sourcesLoading={extrasQuery.isLoading}
                     sourcesError={extrasQuery.isError}
@@ -390,6 +417,14 @@ export default function LearningWorkspacePage() {
           ) : null}
         </div>
       </div>
+
+      {focusMode && pomodoroVisible ? (
+        <div className="border-b border-border bg-muted/30 px-3 py-2 sm:px-4">
+          <div className="mx-auto w-full max-w-3xl">
+            <PomodoroTimer />
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex min-h-0 flex-1 overflow-x-clip">
         {!focusMode && leftOpen ? (
@@ -607,6 +642,7 @@ export default function LearningWorkspacePage() {
                 lessonSlug={lesson.slug}
                 userId={user?.id ?? ''}
                 headings={headings}
+                activeHeadingId={activeHeadingId}
                 sources={extrasQuery.data?.sources ?? []}
                 sourcesLoading={extrasQuery.isLoading}
                 sourcesError={extrasQuery.isError}

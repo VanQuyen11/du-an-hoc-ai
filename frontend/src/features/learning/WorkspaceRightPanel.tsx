@@ -15,6 +15,7 @@ interface WorkspaceRightPanelProps {
   lessonSlug: string
   userId: string
   headings: MarkdownHeading[]
+  activeHeadingId?: string | null
   sources: LessonSourceWithDocument[]
   sourcesLoading: boolean
   sourcesError?: boolean
@@ -31,6 +32,7 @@ export function WorkspaceRightPanel({
   lessonSlug,
   userId,
   headings,
+  activeHeadingId = null,
   sources,
   sourcesLoading,
   sourcesError = false,
@@ -83,19 +85,26 @@ export function WorkspaceRightPanel({
                 />
               ) : (
                 <nav aria-label="Mục lục bài học" className="space-y-1">
-                  {headings.map((heading) => (
-                    <button
-                      key={heading.id}
-                      type="button"
-                      onClick={() => handleJump(heading.id)}
-                      className={cn(
-                        'block w-full rounded-md px-2.5 py-1.5 text-left text-xs leading-snug text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-                        heading.level === 3 && 'pl-5',
-                      )}
-                    >
-                      {heading.text}
-                    </button>
-                  ))}
+                  {headings.map((heading) => {
+                    const isActive = activeHeadingId === heading.id
+                    return (
+                      <button
+                        key={heading.id}
+                        type="button"
+                        onClick={() => handleJump(heading.id)}
+                        aria-current={isActive ? 'location' : undefined}
+                        className={cn(
+                          'block w-full rounded-md border-l-2 px-2.5 py-1.5 text-left text-xs leading-snug transition-colors',
+                          heading.level === 3 && 'pl-5',
+                          isActive
+                            ? 'border-primary bg-accent font-medium text-accent-foreground'
+                            : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+                        )}
+                      >
+                        {heading.text}
+                      </button>
+                    )
+                  })}
                 </nav>
               )}
             </TabsContent>

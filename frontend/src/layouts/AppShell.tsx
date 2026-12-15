@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import {
+  BarChart3,
   BookOpen,
   GraduationCap,
   KeyRound,
   Layers,
   LayoutDashboard,
   LogOut,
+  Map as MapIcon,
   Menu,
   User as UserIcon,
 } from 'lucide-react'
@@ -30,12 +32,15 @@ import {
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { useAuth } from '@/features/auth/AuthContext'
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog'
+import { FocusModeProvider } from '@/features/learning/FocusModeContext'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true },
   { to: '/courses', label: 'Khóa học', icon: BookOpen, end: false },
+  { to: '/roadmap', label: 'Lộ trình', icon: MapIcon, end: false },
   { to: '/review', label: 'Ôn tập', icon: Layers, end: false },
+  { to: '/stats', label: 'Thống kê', icon: BarChart3, end: false },
 ]
 
 export function AppShell() {
@@ -186,7 +191,9 @@ export function AppShell() {
       </header>
 
       <main className="flex-1">
-        <Outlet />
+        <FocusModeProvider>
+          <Outlet />
+        </FocusModeProvider>
       </main>
 
       <ChangePasswordDialog

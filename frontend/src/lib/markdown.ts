@@ -38,7 +38,10 @@ export function extractMarkdownHeadings(markdown: string | null | undefined): Ma
       continue
     }
     const level = match[1].length as 2 | 3
-    const text = match[2].replace(/[`*_[\]()]/g, '').trim()
+    const text = match[2]
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/[`*_]/g, '')
+      .trim()
     if (!text) {
       continue
     }
