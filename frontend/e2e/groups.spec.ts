@@ -339,8 +339,13 @@ test('Đặt mục tiêu chung và chỉ hiển thị tiến độ của thành 
     await expect(goalCardA.getByText('Chưa có thành viên tự nguyện chia sẻ tiến độ.', { exact: true })).toBeVisible()
     await expect(goalCardA.getByText(studentB.displayName)).toHaveCount(0)
 
-    await optInCheckbox.check()
+    await optInCheckbox.click()
     await expect(optInCheckbox).toBeChecked()
+    await expect.poll(async () => backend.rest<Array<{ progress_shared: boolean }>>('group_members', {
+      group_id: `eq.${groupId}`,
+      user_id: `eq.${studentB.id}`,
+      select: 'progress_shared',
+    })).toEqual([{ progress_shared: true }])
     const progressTextPattern = new RegExp(`${escapeRegExp(studentB.displayName)}: 1/\\d+ bài hoàn thành`)
     await expect(goalCardB.getByRole('listitem').filter({ hasText: progressTextPattern })).toBeVisible()
     await expect(goalCardB.getByRole('progressbar', { name: `Tiến độ ${studentB.displayName}`, exact: true })).toHaveAttribute('value', '1')
