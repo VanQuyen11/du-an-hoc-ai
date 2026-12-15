@@ -27,6 +27,12 @@ export interface YTPlayer {
   getPlayerState: () => number
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void
   pauseVideo?: () => void
+  getAvailablePlaybackRates?: () => number[]
+  getPlaybackRate?: () => number
+  setPlaybackRate?: (rate: number) => void
+  getOptions?: (module?: string) => string[]
+  getOption?: (module: string, option: string) => unknown
+  setOption?: (module: string, option: string, value: unknown) => void
 }
 
 export interface YTPlayerOptions {
@@ -40,11 +46,14 @@ export interface YTPlayerOptions {
     start?: number
     modestbranding?: 0 | 1
     origin?: string
+    cc_load_policy?: 1
   }
   events?: {
     onReady?: (event: YTPlayerEvent) => void
     onStateChange?: (event: YTStateChangeEvent) => void
     onError?: (event: YTErrorEvent) => void
+    onApiChange?: (event: YTPlayerEvent) => void
+    onPlaybackRateChange?: (event: YTStateChangeEvent) => void
   }
 }
 

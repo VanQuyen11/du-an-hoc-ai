@@ -335,7 +335,7 @@ export function LessonNotesPanel({
               onClick={handleTimestampNote}
             >
               <Clock className="size-3.5" aria-hidden="true" />
-              <span>Ghi chú tại thời điểm video</span>
+              <span>Ghi chú tại mốc này</span>
             </Button>
           ) : null}
         </div>

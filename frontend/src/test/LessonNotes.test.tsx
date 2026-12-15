@@ -168,7 +168,7 @@ describe('LessonNotesPanel', () => {
     )
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Ghi chú tại thời điểm video/i }),
+      screen.getByRole('button', { name: /Ghi chú tại mốc này/i }),
     )
 
     const timestampBtn = screen.getByRole('button', { name: /Mốc video: 2:15/i })
@@ -190,5 +190,28 @@ describe('LessonNotesPanel', () => {
       videoSeconds: 135,
       bodyMd: 'Đoạn giải thích đạo hàm',
     })
+  })
+
+  it('tua từ mốc đã lưu và tạo ghi chú mới tại thời điểm hiện tại', async () => {
+    const onSeekVideo = vi.fn()
+    const saved: NoteRow = {
+      id: 'note-old', user_id: 'u1', lesson_id: 'l1', video_seconds: 60, body_md: 'Ghi chú trước',
+      created_at: '2026-12-15T07:00:00Z', updated_at: '2026-12-15T07:00:00Z',
+    }
+    fetchNotesMock.mockReturnValue([saved])
+    createNoteAsyncMock.mockResolvedValue({ ...saved, id: 'note-new', video_seconds: 145, body_md: 'Mốc mới' })
+    render(<LessonNotesPanel lessonId="l1" lessonTitle="Bài học" lessonSlug="bai-hoc" userId="u1" hasVideo
+      getCurrentVideoSeconds={() => 145.8} onSeekVideo={onSeekVideo} autosaveDelayMs={300} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tua video tới 1:00' }))
+    expect(onSeekVideo).toHaveBeenCalledWith(60)
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi chú tại mốc này' }))
+    expect(screen.getByLabelText('Nội dung ghi chú Markdown')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Nội dung ghi chú Markdown'), { target: { value: 'Mốc mới' } })
+    await act(async () => {
+      vi.advanceTimersByTime(300)
+      await Promise.resolve()
+    })
+    expect(createNoteAsyncMock).toHaveBeenCalledWith({ userId: 'u1', lessonId: 'l1', videoSeconds: 145, bodyMd: 'Mốc mới' })
+    expect(updateNoteAsyncMock).not.toHaveBeenCalled()
   })
 })

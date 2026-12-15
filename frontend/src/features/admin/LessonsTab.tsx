@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { LessonMarkdown } from '@/features/learning/LessonMarkdown'
-import { fetchAdminLessons, saveLesson } from '@/services/admin'
+import { fetchAdminLesson, fetchAdminLessons, groupAdminLessons, saveLesson } from '@/services/admin'
 import type { LessonRow } from '@/types/database'
 import { useAdminMutation, useAdminQuery } from './useAdmin'
 import { AdminFeedback } from './AdminFeedback'
@@ -23,20 +23,25 @@ function LessonEditor({ lesson }: { lesson: LessonRow }) {
   </form>
 }
 
+function SelectedLesson({ id }: { id: string }) {
+  const query = useAdminQuery(`lesson-${id}`, () => fetchAdminLesson(id))
+  return <><AdminFeedback query={query} />{query.data && <LessonEditor key={id} lesson={query.data} />}</>
+}
+
 export function LessonsTab() {
   const query = useAdminQuery('lessons', fetchAdminLessons)
   const [selectedId, setSelectedId] = useState('')
   const [filter, setFilter] = useState('')
-  const selected = query.data?.find((lesson) => lesson.id === selectedId)
+  const groups = groupAdminLessons(query.data?.filter((lesson) => lesson.title.toLocaleLowerCase('vi').includes(filter.toLocaleLowerCase('vi'))) ?? [])
   return <div className="space-y-4">
     <AdminFeedback query={query} />
     <Input aria-label="Lọc bài học theo tiêu đề" placeholder="Lọc bài học theo tiêu đề..." value={filter} onChange={(event) => setFilter(event.target.value)} />
     <select aria-label="Chọn bài học" className="w-full rounded-md border bg-background p-2" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
       <option value="">Chọn bài học để chỉnh sửa</option>
-      {query.data?.filter((lesson) => lesson.title.toLocaleLowerCase('vi').includes(filter.toLocaleLowerCase('vi'))).map((lesson) =>
-        <option key={lesson.id} value={lesson.id}>{lesson.title} ({lesson.slug})</option>)}
+      {groups.map((group) => <optgroup key={group.id} label={group.title}>{group.lessons.map((lesson) =>
+        <option key={lesson.id} value={lesson.id}>{lesson.title} ({lesson.slug})</option>)}</optgroup>)}
     </select>
     {query.data?.length === 1000 && <p>Đang hiển thị tối đa 1.000 bài học.</p>}
-    {selected && <LessonEditor key={selected.id} lesson={selected} />}
+    {selectedId && <SelectedLesson key={selectedId} id={selectedId} />}
   </div>
 }
