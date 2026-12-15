@@ -72,30 +72,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let isMounted = true
-    let receivedAuthEvent = false
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!isMounted) {
         return
       }
-      receivedAuthEvent = true
       setSession(nextSession)
       setIsInitializing(false)
     })
-
-    void supabase.auth.getSession().then(
-      ({ data }) => {
-        if (isMounted && !receivedAuthEvent) {
-          setSession(data.session)
-          setIsInitializing(false)
-        }
-      },
-      () => {
-        if (isMounted && !receivedAuthEvent) {
-          setIsInitializing(false)
-        }
-      },
-    )
 
     return () => {
       isMounted = false
@@ -137,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           const { data, error } = await client
             .from('profiles')
-            .select('*')
+            .select('id, display_name, role, created_at, locked_at')
             .eq('id', userId)
             .abortSignal(controller.signal)
             .maybeSingle()

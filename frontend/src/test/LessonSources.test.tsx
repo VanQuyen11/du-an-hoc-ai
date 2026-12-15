@@ -13,10 +13,6 @@ const NON_SHAREABLE_SOURCE: LessonSourceWithDocument = {
     id: 'doc-private',
     title: 'Giáo trình nội bộ',
     storage_path: 'private/book.pdf',
-    sha256: 'a'.repeat(64),
-    mime_type: 'application/pdf',
-    size_bytes: 1024000,
-    page_count: 120,
     shareable: false,
   },
 }
@@ -30,10 +26,6 @@ const SHAREABLE_SOURCE: LessonSourceWithDocument = {
     id: 'doc-open',
     title: 'Slide bài giảng mở',
     storage_path: 'open/slides.pdf',
-    sha256: 'b'.repeat(64),
-    mime_type: 'application/pdf',
-    size_bytes: 512000,
-    page_count: 30,
     shareable: true,
   },
 }

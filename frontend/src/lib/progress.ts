@@ -2,14 +2,14 @@ import type {
   CourseWithStructure,
   LearningProgressRow,
   LearningStatus,
-  LessonRow,
+  LessonSummary,
   ModuleRow,
 } from '@/types/database'
 
 export interface FlatLessonItem {
   course: CourseWithStructure
   module: ModuleRow
-  lesson: LessonRow
+  lesson: LessonSummary
   path: string
 }
 

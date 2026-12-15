@@ -3,7 +3,7 @@ import type {
   CourseWithStructure,
   LearningProgressRow,
   LearningStatus,
-  LessonRow,
+  LessonSummary,
   ModuleRow,
 } from '@/types/database'
 
@@ -22,7 +22,7 @@ export interface RoadmapLessonNode {
   moduleId: string
   moduleSlug: string
   moduleTitle: string
-  lesson: LessonRow
+  lesson: LessonSummary
   path: string
   status: LearningStatus
   updatedAt: string | null
@@ -55,7 +55,7 @@ export interface RoadmapData {
 
 interface LessonSlugTarget {
   courseId: string
-  lesson: LessonRow
+  lesson: LessonSummary
   path: string
 }
 

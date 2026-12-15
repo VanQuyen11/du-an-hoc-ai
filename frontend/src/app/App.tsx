@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { MotionConfig } from 'framer-motion'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import { ThemeProvider } from '@/hooks/useTheme'
@@ -12,6 +12,7 @@ import { ConfigNotice } from '@/components/feedback/ConfigNotice'
 import { PageSkeleton } from '@/components/feedback/PageSkeleton'
 import { RouteErrorBoundary } from '@/components/feedback/RouteErrorBoundary'
 import { Toaster } from '@/components/Toaster'
+import { createAppQueryClient } from '@/app/queryClient'
 
 const LoginPage = lazy(() => import('@/pages/LoginPage'))
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'))
@@ -27,17 +28,6 @@ const SearchPage = lazy(() => import('@/pages/SearchPage'))
 const AdminPage = lazy(() => import('@/features/admin/AdminPanel'))
 const GroupsPage = lazy(() => import('@/pages/GroupsPage'))
 const GroupDetailPage = lazy(() => import('@/pages/GroupDetailPage'))
-
-function createAppQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: 1,
-        refetchOnWindowFocus: false,
-      },
-    },
-  })
-}
 
 const defaultQueryClient = createAppQueryClient()
 

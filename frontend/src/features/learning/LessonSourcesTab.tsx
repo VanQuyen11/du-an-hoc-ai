@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { createShareableDocumentSignedUrl } from '@/services/documents'
 import { formatPageRange } from '@/lib/utils'
-import type { DocumentRow, LessonSourceWithDocument } from '@/types/database'
+import type { DocumentSummary, LessonSourceWithDocument } from '@/types/database'
 
 interface LessonSourcesTabProps {
   sources: LessonSourceWithDocument[]
@@ -57,7 +57,7 @@ export function LessonSourcesTab({
     )
   }
 
-  const handleDownload = async (doc: DocumentRow) => {
+  const handleDownload = async (doc: DocumentSummary) => {
     if (!doc.shareable || downloadingId) {
       return
     }

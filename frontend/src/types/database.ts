@@ -56,6 +56,16 @@ export type LessonRow = {
   position: number
 }
 
+export type CourseSummary = Pick<
+  CourseRow,
+  'id' | 'slug' | 'title' | 'description' | 'level' | 'estimated_minutes' | 'position'
+>
+
+export type LessonSummary = Pick<
+  LessonRow,
+  'id' | 'module_id' | 'slug' | 'title' | 'summary' | 'prerequisites' | 'estimated_minutes' | 'difficulty' | 'position'
+>
+
 export type DocumentRow = {
   id: string
   title: string
@@ -66,6 +76,8 @@ export type DocumentRow = {
   page_count: number | null
   shareable: boolean
 }
+
+export type DocumentSummary = Pick<DocumentRow, 'id' | 'title' | 'storage_path' | 'shareable'>
 
 export type LessonSourceRow = {
   lesson_id: string
@@ -84,6 +96,11 @@ export type VideoRow = {
   status: VideoStatus
   verified_at: string | null
 }
+
+export type LessonVideoDetails = Pick<
+  VideoRow,
+  'id' | 'youtube_id' | 'title' | 'channel' | 'duration_seconds' | 'status'
+>
 
 export type LessonVideoRow = {
   lesson_id: string
@@ -793,19 +810,19 @@ export type Database = {
 }
 
 export type ModuleWithLessons = ModuleRow & {
-  lessons: LessonRow[]
+  lessons: LessonSummary[]
 }
 
-export type CourseWithStructure = CourseRow & {
+export type CourseWithStructure = CourseSummary & {
   modules: ModuleWithLessons[]
 }
 
 export type LessonVideoWithDetails = LessonVideoRow & {
-  video: VideoRow | null
+  video: LessonVideoDetails | null
 }
 
 export type LessonSourceWithDocument = LessonSourceRow & {
-  document: DocumentRow | null
+  document: DocumentSummary | null
 }
 
 export type QuestionWithOptions = QuestionRow & {

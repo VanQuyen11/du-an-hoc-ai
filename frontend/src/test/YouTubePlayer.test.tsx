@@ -24,9 +24,7 @@ const SAMPLE_VIDEOS: LessonVideoWithDetails[] = [
       title: 'Bài giảng chính',
       channel: 'Kênh học thuật',
       duration_seconds: 620,
-      language: 'vi',
       status: 'verified',
-      verified_at: '2026-01-01T00:00:00Z',
     },
   },
   {
@@ -41,9 +39,7 @@ const SAMPLE_VIDEOS: LessonVideoWithDetails[] = [
       title: 'Bài giảng bổ sung',
       channel: 'Kênh thực hành',
       duration_seconds: 300,
-      language: 'en',
       status: 'verified',
-      verified_at: '2026-01-01T00:00:00Z',
     },
   },
 ]

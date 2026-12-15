@@ -5,6 +5,7 @@ import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext'
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
 import type { ProfileRow } from '@/types/database'
+import { StrictMode } from 'react'
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   maybeSingle: vi.fn(),
   unsubscribe: vi.fn(),
   abortSignal: vi.fn(),
+  signInWithPassword: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase', () => ({
@@ -21,6 +23,7 @@ vi.mock('@/lib/supabase', () => ({
     auth: {
       getSession: mocks.getSession,
       onAuthStateChange: mocks.onAuthStateChange,
+      signInWithPassword: mocks.signInWithPassword,
     },
     from: mocks.from,
   },
@@ -35,6 +38,7 @@ const PROFILE: ProfileRow = {
 }
 
 let authCallback: (event: AuthChangeEvent, session: Session | null) => void
+let initialSession: Session | null
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -48,8 +52,10 @@ function Dashboard() {
 }
 
 function Login() {
-  const { user } = useAuth()
-  return user ? <Navigate to="/" replace /> : <div>Đăng nhập</div>
+  const { user, signIn } = useAuth()
+  return user ? <Navigate to="/" replace /> : (
+    <button onClick={() => { void signIn('lan@example.com', 'password') }}>Đăng nhập</button>
+  )
 }
 
 function renderAuth() {
@@ -68,6 +74,7 @@ function renderAuth() {
 }
 
 async function emit(event: AuthChangeEvent, session: Session | null) {
+  await act(async () => {})
   await act(async () => { authCallback(event, session) })
 }
 
@@ -79,9 +86,11 @@ describe('AuthProvider và ProtectedRoute', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.resetAllMocks()
+    initialSession = null
     mocks.getSession.mockResolvedValue({ data: { session: null } })
     mocks.onAuthStateChange.mockImplementation((callback: typeof authCallback) => {
       authCallback = callback
+      void Promise.resolve().then(() => callback('INITIAL_SESSION', initialSession))
       return { data: { subscription: { unsubscribe: mocks.unsubscribe } } }
     })
     const query = {
@@ -109,25 +118,72 @@ describe('AuthProvider và ProtectedRoute', () => {
     await runDeferredLoad()
 
     expect(mocks.from).toHaveBeenCalledWith('profiles')
+    expect(mocks.from.mock.results[0].value.select).toHaveBeenCalledWith('id, display_name, role, created_at, locked_at')
     expect(screen.getByRole('heading', { name: 'Tổng quan của Lan' })).toBeInTheDocument()
   })
 
-  it('tải hồ sơ từ getSession khi chưa có sự kiện xác thực', async () => {
-    mocks.getSession.mockResolvedValue({ data: { session: SESSION } })
+  it('tải hồ sơ từ INITIAL_SESSION mà không đọc lại phiên', async () => {
+    initialSession = SESSION
     renderAuth()
     await act(async () => {})
     await runDeferredLoad()
     expect(screen.getByRole('heading', { name: 'Tổng quan của Lan' })).toBeInTheDocument()
+    expect(mocks.getSession).not.toHaveBeenCalled()
   })
 
-  it('bỏ qua getSession cũ khi SIGNED_IN đã cung cấp phiên mới', async () => {
-    const initial = deferred<{ data: { session: Session | null } }>()
-    mocks.getSession.mockReturnValue(initial.promise)
+  it('không chờ getSession đang bị khóa khi SIGNED_IN cung cấp phiên mới', async () => {
+    mocks.getSession.mockReturnValue(new Promise(() => {}))
     renderAuth()
     await emit('SIGNED_IN', SESSION)
     await runDeferredLoad()
-    await act(async () => { initial.resolve({ data: { session: null } }) })
     expect(screen.getByRole('heading', { name: 'Tổng quan của Lan' })).toBeInTheDocument()
+    expect(mocks.getSession).not.toHaveBeenCalled()
+  })
+
+  it('giải phóng khóa đăng nhập trước khi đọc hồ sơ', async () => {
+    let lock = Promise.resolve()
+    let lockHeld = false
+    const withLock = <T,>(operation: () => T | Promise<T>) => {
+      const result = lock.then(async () => {
+        lockHeld = true
+        try {
+          return await operation()
+        } finally {
+          lockHeld = false
+        }
+      })
+      lock = result.then(() => {}, () => {})
+      return result
+    }
+    mocks.signInWithPassword.mockImplementation(() => withLock(async () => {
+      expect(lockHeld).toBe(true)
+      const callbackResult = authCallback('SIGNED_IN', SESSION)
+      expect(callbackResult).toBeUndefined()
+      await callbackResult
+      return { error: null }
+    }))
+    mocks.maybeSingle.mockImplementation(() => withLock(() => ({ data: PROFILE, error: null })))
+
+    renderAuth()
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }))
+    await act(async () => {})
+    expect(lockHeld).toBe(false)
+    expect(mocks.from).not.toHaveBeenCalled()
+    await runDeferredLoad()
+
+    expect(mocks.signInWithPassword).toHaveBeenCalledOnce()
+    expect(screen.getByRole('heading', { name: 'Tổng quan của Lan' })).toBeInTheDocument()
+  })
+
+  it('khởi tạo lại subscription trong StrictMode mà không đọc lại phiên', async () => {
+    initialSession = SESSION
+    render(<StrictMode><AuthProvider><Dashboard /></AuthProvider></StrictMode>)
+    await act(async () => {})
+    await runDeferredLoad()
+    expect(screen.getByRole('heading', { name: 'Tổng quan của Lan' })).toBeInTheDocument()
+    expect(mocks.getSession).not.toHaveBeenCalled()
+    expect(mocks.unsubscribe).toHaveBeenCalledOnce()
   })
 
   it.each(['query', 'rejection', 'missing'] as const)(

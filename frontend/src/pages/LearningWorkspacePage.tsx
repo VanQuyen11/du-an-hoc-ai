@@ -43,7 +43,7 @@ import {
   type YouTubePlayerHandle,
 } from '@/features/videos/YouTubePlayer'
 import { useCourseBySlug } from '@/services/courses'
-import { useLessonExtras } from '@/services/lessons'
+import { useLessonById, useLessonExtras } from '@/services/lessons'
 import { useLearningProgress, useUpsertProgress } from '@/services/progress'
 import { useActiveHeading } from '@/hooks/useActiveHeading'
 import { extractMarkdownHeadings } from '@/lib/markdown'
@@ -121,10 +121,11 @@ export default function LearningWorkspacePage() {
       : null
 
   const extrasQuery = useLessonExtras(currentItem?.lesson.id, Boolean(currentItem))
+  const lessonQuery = useLessonById(currentItem?.lesson.id, Boolean(user && currentItem))
 
   const headings = useMemo(
-    () => extractMarkdownHeadings(currentItem?.lesson.content_md),
-    [currentItem?.lesson.content_md],
+    () => extractMarkdownHeadings(lessonQuery.data?.content_md),
+    [lessonQuery.data?.content_md],
   )
   const headingIds = useMemo(() => headings.map((h) => h.id), [headings])
   const activeHeadingId = useActiveHeading(headingIds)
@@ -161,11 +162,11 @@ export default function LearningWorkspacePage() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [focusMode, setFocusMode])
 
-  if (courseQuery.isLoading || progressQuery.isLoading) {
+  if (courseQuery.isLoading || progressQuery.isLoading || lessonQuery.isLoading) {
     return <WorkspaceSkeleton />
   }
 
-  if (courseQuery.isError || progressQuery.isError) {
+  if (courseQuery.isError || progressQuery.isError || lessonQuery.isError) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
         <ErrorState
@@ -174,6 +175,9 @@ export default function LearningWorkspacePage() {
           onRetry={() => {
             void courseQuery.refetch()
             void progressQuery.refetch()
+            if (currentItem) {
+              void lessonQuery.refetch()
+            }
           }}
         />
       </div>
@@ -181,8 +185,9 @@ export default function LearningWorkspacePage() {
   }
 
   const course = courseQuery.data
+  const lesson = lessonQuery.data
 
-  if (!course || !currentItem) {
+  if (!course || !currentItem || !lesson) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
         <EmptyState
@@ -202,7 +207,7 @@ export default function LearningWorkspacePage() {
     )
   }
 
-  const { module: activeModule, lesson } = currentItem
+  const { module: activeModule } = currentItem
   const lessonStatus = getLessonStatus(progressMap, lesson.id)
   const isCompleted = lessonStatus === 'completed'
   const objectives = (lesson.objectives ?? []).filter((item) => item.trim().length > 0)

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isSupabaseConfigured, requireSupabaseClient } from '@/lib/supabase'
+import { withQueryTimeout } from '@/services/queryTimeout'
 import type { NoteRow } from '@/types/database'
 
 export const noteKeys = {
@@ -14,12 +15,15 @@ export async function fetchLessonNotes(
 ): Promise<NoteRow[]> {
   const client = requireSupabaseClient()
 
-  const { data, error } = await client
-    .from('notes')
-    .select('id, user_id, lesson_id, video_seconds, body_md, created_at, updated_at')
-    .eq('user_id', userId)
-    .eq('lesson_id', lessonId)
-    .order('updated_at', { ascending: false })
+  const { data, error } = await withQueryTimeout((signal) =>
+    client
+      .from('notes')
+      .select('id, user_id, lesson_id, video_seconds, body_md, created_at, updated_at')
+      .eq('user_id', userId)
+      .eq('lesson_id', lessonId)
+      .order('updated_at', { ascending: false })
+      .abortSignal(signal),
+  )
 
   if (error) {
     throw new Error(error.message)

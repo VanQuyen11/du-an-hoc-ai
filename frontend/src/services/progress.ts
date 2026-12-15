@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isSupabaseConfigured, requireSupabaseClient } from '@/lib/supabase'
+import { withQueryTimeout } from '@/services/queryTimeout'
 import type { LearningProgressRow, LearningStatus } from '@/types/database'
 
 export const progressKeys = {
@@ -17,11 +18,14 @@ export interface UpsertProgressInput {
 export async function fetchUserProgress(userId: string): Promise<LearningProgressRow[]> {
   const client = requireSupabaseClient()
 
-  const { data, error } = await client
-    .from('learning_progress')
-    .select('*')
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false })
+  const { data, error } = await withQueryTimeout((signal) =>
+    client
+      .from('learning_progress')
+      .select('user_id, lesson_id, status, last_video_seconds, updated_at')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .abortSignal(signal),
+  )
 
   if (error) {
     throw new Error(error.message)
@@ -46,7 +50,7 @@ export async function upsertUserProgress(
   const { data, error } = await client
     .from('learning_progress')
     .upsert(payload, { onConflict: 'user_id,lesson_id' })
-    .select('*')
+    .select('user_id, lesson_id, status, last_video_seconds, updated_at')
     .single()
 
   if (error) {

@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { isSupabaseConfigured, requireSupabaseClient } from '@/lib/supabase'
+import { withQueryTimeout } from '@/services/queryTimeout'
 import type {
-  DocumentRow,
+  DocumentSummary,
+  LessonRow,
   LessonSourceWithDocument,
   LessonVideoWithDetails,
-  VideoRow,
+  LessonVideoDetails,
 } from '@/types/database'
 
 export const lessonKeys = {
   all: ['lessons'] as const,
+  detail: (lessonId: string) => [...lessonKeys.all, 'detail', lessonId] as const,
   extras: (lessonId: string) => [...lessonKeys.all, 'extras', lessonId] as const,
 }
 
@@ -17,16 +20,48 @@ export interface LessonExtras {
   sources: LessonSourceWithDocument[]
 }
 
+export async function fetchLessonById(lessonId: string): Promise<LessonRow | null> {
+  const client = requireSupabaseClient()
+  const { data, error } = await withQueryTimeout((signal) =>
+    client
+      .from('lessons')
+      .select('id, module_id, slug, title, summary, objectives, prerequisites, content_md, key_takeaways, estimated_minutes, difficulty, position')
+      .eq('id', lessonId)
+      .abortSignal(signal)
+      .maybeSingle(),
+  )
+
+  if (error) {
+    throw new Error(error.message)
+  }
+
+  return data
+}
+
+export function useLessonById(lessonId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: lessonKeys.detail(lessonId ?? ''),
+    queryFn: () => fetchLessonById(lessonId ?? ''),
+    enabled: Boolean(lessonId) && enabled && isSupabaseConfigured,
+    staleTime: 60_000,
+  })
+}
+
 export async function fetchLessonExtras(lessonId: string): Promise<LessonExtras> {
   const client = requireSupabaseClient()
 
   const [lessonVideosRes, lessonSourcesRes] = await Promise.all([
-    client.from('lesson_videos').select('*').eq('lesson_id', lessonId),
-    client
-      .from('lesson_sources')
-      .select('*')
-      .eq('lesson_id', lessonId)
-      .order('page_start', { ascending: true }),
+    withQueryTimeout((signal) =>
+      client.from('lesson_videos').select('lesson_id, video_id, role, score, reason').eq('lesson_id', lessonId).abortSignal(signal),
+    ),
+    withQueryTimeout((signal) =>
+      client
+        .from('lesson_sources')
+        .select('lesson_id, document_id, page_start, page_end')
+        .eq('lesson_id', lessonId)
+        .order('page_start', { ascending: true })
+        .abortSignal(signal),
+    ),
   ])
 
   if (lessonVideosRes.error) {
@@ -44,11 +79,15 @@ export async function fetchLessonExtras(lessonId: string): Promise<LessonExtras>
 
   const [videosRes, documentsRes] = await Promise.all([
     videoIds.length > 0
-      ? client.from('videos').select('*').in('id', videoIds)
-      : Promise.resolve({ data: [] as VideoRow[], error: null }),
+      ? withQueryTimeout((signal) =>
+          client.from('videos').select('id, youtube_id, title, channel, duration_seconds, status').in('id', videoIds).abortSignal(signal),
+        )
+      : Promise.resolve({ data: [] as LessonVideoDetails[], error: null }),
     documentIds.length > 0
-      ? client.from('documents').select('*').in('id', documentIds)
-      : Promise.resolve({ data: [] as DocumentRow[], error: null }),
+      ? withQueryTimeout((signal) =>
+          client.from('documents').select('id, title, storage_path, shareable').in('id', documentIds).abortSignal(signal),
+        )
+      : Promise.resolve({ data: [] as DocumentSummary[], error: null }),
   ])
 
   if (videosRes.error) {
@@ -58,10 +97,10 @@ export async function fetchLessonExtras(lessonId: string): Promise<LessonExtras>
     throw new Error(documentsRes.error.message)
   }
 
-  const videoMap = new Map<string, VideoRow>(
+  const videoMap = new Map<string, LessonVideoDetails>(
     (videosRes.data ?? []).map((video) => [video.id, video]),
   )
-  const docMap = new Map<string, DocumentRow>(
+  const docMap = new Map<string, DocumentSummary>(
     (documentsRes.data ?? []).map((doc) => [doc.id, doc]),
   )
 

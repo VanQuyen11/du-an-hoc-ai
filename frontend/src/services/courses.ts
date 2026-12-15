@@ -1,12 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { isSupabaseConfigured, requireSupabaseClient } from '@/lib/supabase'
+import { withQueryTimeout } from '@/services/queryTimeout'
 import type {
-  CourseRow,
+  CourseSummary,
   CourseWithStructure,
-  LessonRow,
+  LessonSummary,
   ModuleRow,
   ModuleWithLessons,
 } from '@/types/database'
+
+const courseColumns = 'id, slug, title, description, level, estimated_minutes, position'
+const moduleColumns = 'id, course_id, slug, title, description, position'
+const lessonColumns = 'id, module_id, slug, title, summary, prerequisites, estimated_minutes, difficulty, position'
 
 export const courseKeys = {
   all: ['courses'] as const,
@@ -15,11 +20,11 @@ export const courseKeys = {
 }
 
 function buildCourseStructures(
-  courses: CourseRow[],
+  courses: CourseSummary[],
   modules: ModuleRow[],
-  lessons: LessonRow[],
+  lessons: LessonSummary[],
 ): CourseWithStructure[] {
-  const lessonsByModule = new Map<string, LessonRow[]>()
+  const lessonsByModule = new Map<string, LessonSummary[]>()
   for (const lesson of lessons) {
     const existing = lessonsByModule.get(lesson.module_id) ?? []
     existing.push(lesson)
@@ -54,9 +59,15 @@ export async function fetchAllCoursesWithStructure(): Promise<CourseWithStructur
   const client = requireSupabaseClient()
 
   const [coursesRes, modulesRes, lessonsRes] = await Promise.all([
-    client.from('courses').select('*').order('position', { ascending: true }),
-    client.from('modules').select('*').order('position', { ascending: true }),
-    client.from('lessons').select('*').order('position', { ascending: true }),
+    withQueryTimeout((signal) =>
+      client.from('courses').select(courseColumns).order('position', { ascending: true }).abortSignal(signal),
+    ),
+    withQueryTimeout((signal) =>
+      client.from('modules').select(moduleColumns).order('position', { ascending: true }).abortSignal(signal),
+    ),
+    withQueryTimeout((signal) =>
+      client.from('lessons').select(lessonColumns).order('position', { ascending: true }).abortSignal(signal),
+    ),
   ])
 
   if (coursesRes.error) {
@@ -79,11 +90,9 @@ export async function fetchAllCoursesWithStructure(): Promise<CourseWithStructur
 export async function fetchCourseBySlug(slug: string): Promise<CourseWithStructure | null> {
   const client = requireSupabaseClient()
 
-  const courseRes = await client
-    .from('courses')
-    .select('*')
-    .eq('slug', slug)
-    .maybeSingle()
+  const courseRes = await withQueryTimeout((signal) =>
+    client.from('courses').select(courseColumns).eq('slug', slug).abortSignal(signal).maybeSingle(),
+  )
 
   if (courseRes.error) {
     throw new Error(courseRes.error.message)
@@ -93,11 +102,14 @@ export async function fetchCourseBySlug(slug: string): Promise<CourseWithStructu
   }
 
   const course = courseRes.data
-  const modulesRes = await client
-    .from('modules')
-    .select('*')
-    .eq('course_id', course.id)
-    .order('position', { ascending: true })
+  const modulesRes = await withQueryTimeout((signal) =>
+    client
+      .from('modules')
+      .select(moduleColumns)
+      .eq('course_id', course.id)
+      .order('position', { ascending: true })
+      .abortSignal(signal),
+  )
 
   if (modulesRes.error) {
     throw new Error(modulesRes.error.message)
@@ -106,13 +118,16 @@ export async function fetchCourseBySlug(slug: string): Promise<CourseWithStructu
   const modules = modulesRes.data ?? []
   const moduleIds = modules.map((m) => m.id)
 
-  let lessons: LessonRow[] = []
+  let lessons: LessonSummary[] = []
   if (moduleIds.length > 0) {
-    const lessonsRes = await client
-      .from('lessons')
-      .select('*')
-      .in('module_id', moduleIds)
-      .order('position', { ascending: true })
+    const lessonsRes = await withQueryTimeout((signal) =>
+      client
+        .from('lessons')
+        .select(lessonColumns)
+        .in('module_id', moduleIds)
+        .order('position', { ascending: true })
+        .abortSignal(signal),
+    )
 
     if (lessonsRes.error) {
       throw new Error(lessonsRes.error.message)

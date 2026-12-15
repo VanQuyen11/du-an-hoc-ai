@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isSupabaseConfigured, requireSupabaseClient } from '@/lib/supabase'
+import { withQueryTimeout } from '@/services/queryTimeout'
 import type {
   FlashcardRating,
   FlashcardReviewRow,
@@ -15,13 +16,16 @@ export const flashcardKeys = {
 export async function fetchLessonFlashcards(lessonId: string): Promise<FlashcardRow[]> {
   const client = requireSupabaseClient()
 
-  const { data, error } = await client
-    .from('flashcards')
-    .select(
-      'id, lesson_id, owner_id, front, back, source_document_id, page_start, page_end, created_at',
-    )
-    .eq('lesson_id', lessonId)
-    .order('created_at', { ascending: true })
+  const { data, error } = await withQueryTimeout((signal) =>
+    client
+      .from('flashcards')
+      .select(
+        'id, lesson_id, owner_id, front, back, source_document_id, page_start, page_end, created_at',
+      )
+      .eq('lesson_id', lessonId)
+      .order('created_at', { ascending: true })
+      .abortSignal(signal),
+  )
 
   if (error) {
     throw new Error(error.message)
@@ -33,9 +37,12 @@ export async function fetchLessonFlashcards(lessonId: string): Promise<Flashcard
 export async function fetchReviewQueue(limit = 20): Promise<FlashcardRow[]> {
   const client = requireSupabaseClient()
 
-  const { data, error } = await client.rpc('get_review_queue', {
-    p_limit: limit,
-  })
+  const { data, error } = await withQueryTimeout((signal) =>
+    client
+      .rpc('get_review_queue', { p_limit: limit })
+      .select('id, lesson_id, owner_id, front, back, source_document_id, page_start, page_end, created_at')
+      .abortSignal(signal),
+  )
 
   if (error) {
     throw new Error(error.message)

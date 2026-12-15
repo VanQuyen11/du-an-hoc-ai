@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isSupabaseConfigured, requireSupabaseClient } from '@/lib/supabase'
+import { withQueryTimeout } from '@/services/queryTimeout'
 import type {
   QuestionOptionRow,
   QuestionRow,
@@ -26,13 +27,16 @@ export async function fetchLessonPracticeQuiz(
 ): Promise<LessonPracticeQuizData> {
   const client = requireSupabaseClient()
 
-  const { data: quizRows, error: quizError } = await client
-    .from('quizzes')
-    .select('id, lesson_id, title, kind, position')
-    .eq('lesson_id', lessonId)
-    .eq('kind', 'practice')
-    .order('position', { ascending: true })
-    .limit(1)
+  const { data: quizRows, error: quizError } = await withQueryTimeout((signal) =>
+    client
+      .from('quizzes')
+      .select('id, lesson_id, title, kind, position')
+      .eq('lesson_id', lessonId)
+      .eq('kind', 'practice')
+      .order('position', { ascending: true })
+      .limit(1)
+      .abortSignal(signal),
+  )
 
   if (quizError) {
     throw new Error(quizError.message)
@@ -43,13 +47,16 @@ export async function fetchLessonPracticeQuiz(
     return { quiz: null, documentTitles: {} }
   }
 
-  const { data: questionRows, error: questionError } = await client
-    .from('questions')
-    .select(
-      'id, quiz_id, type, prompt, difficulty, source_document_id, page_start, page_end, position',
-    )
-    .eq('quiz_id', quizRow.id)
-    .order('position', { ascending: true })
+  const { data: questionRows, error: questionError } = await withQueryTimeout((signal) =>
+    client
+      .from('questions')
+      .select(
+        'id, quiz_id, type, prompt, difficulty, source_document_id, page_start, page_end, position',
+      )
+      .eq('quiz_id', quizRow.id)
+      .order('position', { ascending: true })
+      .abortSignal(signal),
+  )
 
   if (questionError) {
     throw new Error(questionError.message)
@@ -67,14 +74,19 @@ export async function fetchLessonPracticeQuiz(
 
   const [optionsRes, docsRes] = await Promise.all([
     questionIds.length > 0
-      ? client
-          .from('question_options')
-          .select('id, question_id, label, position')
-          .in('question_id', questionIds)
-          .order('position', { ascending: true })
+      ? withQueryTimeout((signal) =>
+          client
+            .from('question_options')
+            .select('id, question_id, label, position')
+            .in('question_id', questionIds)
+            .order('position', { ascending: true })
+            .abortSignal(signal),
+        )
       : Promise.resolve({ data: [] as QuestionOptionRow[], error: null }),
     docIds.length > 0
-      ? client.from('documents').select('id, title').in('id', docIds)
+      ? withQueryTimeout((signal) =>
+          client.from('documents').select('id, title').in('id', docIds).abortSignal(signal),
+        )
       : Promise.resolve({
           data: [] as Array<{ id: string; title: string }>,
           error: null,
@@ -118,12 +130,15 @@ export async function fetchQuizAttempts(
 ): Promise<QuizAttemptRow[]> {
   const client = requireSupabaseClient()
 
-  const { data, error } = await client
-    .from('quiz_attempts')
-    .select('id, user_id, quiz_id, correct, total, score, submitted_at')
-    .eq('quiz_id', quizId)
-    .eq('user_id', userId)
-    .order('submitted_at', { ascending: false })
+  const { data, error } = await withQueryTimeout((signal) =>
+    client
+      .from('quiz_attempts')
+      .select('id, user_id, quiz_id, correct, total, score, submitted_at')
+      .eq('quiz_id', quizId)
+      .eq('user_id', userId)
+      .order('submitted_at', { ascending: false })
+      .abortSignal(signal),
+  )
 
   if (error) {
     throw new Error(error.message)
