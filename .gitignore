@@ -15,3 +15,5 @@ docs/DATA_ANALYSIS.md
 docs/COURSE_STRUCTURE.md
 docs/CONTENT_COVERAGE.md
 prompt.txt
+.run/
+pytest-cache-files-*/
