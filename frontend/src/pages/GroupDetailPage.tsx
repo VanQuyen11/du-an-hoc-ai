@@ -21,9 +21,9 @@ export default function GroupDetailPage() {
   if (group.isPending || group.isError) return <div className="p-8"><GroupFeedback query={group} /></div>
   if (!group.data || !user) return null
   const isOwner = group.data.owner_id === user.id
-  return <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+  return <div className="page-content mx-auto max-w-5xl space-y-6 px-4">
     <Link to="/groups" className="text-sm text-primary underline">Về danh sách nhóm</Link>
-    <header className="space-y-3"><h1 className="text-2xl font-semibold">{group.data.name}</h1><p className="whitespace-pre-wrap text-muted-foreground">{group.data.description}</p>
+    <header className="surface-panel space-y-4 p-6 sm:p-8"><h1 className="text-2xl font-semibold">{group.data.name}</h1><p className="whitespace-pre-wrap text-muted-foreground">{group.data.description}</p>
       {isOwner ? <><p className="text-sm text-muted-foreground">Hãy chuyển quyền chủ nhóm trước khi rời nhóm.</p><Button variant="destructive" disabled={remove.isPending} onClick={() => { if (window.confirm('Xóa nhóm và mọi thảo luận, mục tiêu, chia sẻ của nhóm?')) remove.mutate(undefined) }}>Xóa nhóm</Button></> : <Button variant="outline" disabled={leave.isPending} onClick={() => { if (window.confirm('Rời nhóm và thu hồi các ghi chú bạn đã chia sẻ?')) leave.mutate(undefined) }}>Rời nhóm</Button>}
     </header>
     <GroupFeedback query={members} />

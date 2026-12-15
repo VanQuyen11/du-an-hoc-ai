@@ -353,7 +353,7 @@ export function LessonNotesPanel({
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-md border border-border bg-muted p-0.5">
+        <div className="inline-flex rounded-lg border border-border bg-accent p-1">
           <button
             type="button"
             onClick={() => setMode('edit')}
@@ -361,7 +361,7 @@ export function LessonNotesPanel({
             className={cn(
               'inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium transition-colors',
               mode === 'edit'
-                ? 'bg-background text-foreground shadow-xs'
+                ? 'bg-card text-primary shadow-xs'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -375,7 +375,7 @@ export function LessonNotesPanel({
             className={cn(
               'inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium transition-colors',
               mode === 'preview'
-                ? 'bg-background text-foreground shadow-xs'
+                ? 'bg-card text-primary shadow-xs'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >

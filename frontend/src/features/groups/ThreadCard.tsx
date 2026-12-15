@@ -45,7 +45,7 @@ export function ThreadCard({ thread, ownerId }: { thread: GroupThread; ownerId: 
   const save = useGroupMutation(() => editThread(thread.id, title, body), () => setEditing(false))
   const remove = useGroupMutation(() => deleteThread(thread.id))
   const post = useGroupMutation(() => createComment({ thread_id: thread.id, parent_id: parentId, body_md: reply }), () => { setReply(''); setParentId(null) })
-  return <article id={`thread-${thread.id}`} className="space-y-3 rounded-lg border bg-card p-4">
+  return <article id={`thread-${thread.id}`} className="space-y-3 rounded-lg border bg-card shadow-card p-4">
     <h3 className="font-semibold">{thread.title}</h3>
     <p className="text-xs text-muted-foreground">{thread.is_question ? 'Câu hỏi' : 'Thảo luận'} · {thread.accepted_comment_id ? 'Đã có đáp án' : 'Đang mở'}</p>
     {editing ? <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save.mutate(undefined) }}>

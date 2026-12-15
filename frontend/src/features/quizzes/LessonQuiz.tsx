@@ -100,7 +100,7 @@ export function LessonQuiz({
     return (
       <section
         aria-label="Bài kiểm tra luyện tập"
-        className="space-y-4 rounded-lg border border-border bg-card p-5"
+        className="space-y-4 rounded-lg border border-border bg-card shadow-card p-5"
       >
         <Skeleton className="h-5 w-48" />
         <Skeleton className="h-20 w-full" />
@@ -215,7 +215,7 @@ export function LessonQuiz({
   return (
     <section
       aria-label="Bài kiểm tra luyện tập"
-      className="space-y-6 rounded-lg border border-border bg-card p-5 sm:p-6"
+      className="space-y-6 rounded-lg border border-border bg-card shadow-card p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
@@ -228,7 +228,7 @@ export function LessonQuiz({
               <Badge variant="outline">Đang làm lại câu sai</Badge>
             ) : null}
           </div>
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">
+          <h2 className="text-lg font-semibold tracking-tight text-primary">
             {quiz.title}
           </h2>
         </div>
@@ -434,7 +434,7 @@ export function LessonQuiz({
       <Separator />
 
       <div className="space-y-3">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-primary">
           <History className="size-4 text-muted-foreground" aria-hidden="true" />
           <span>Lịch sử làm bài</span>
         </h3>

@@ -6,8 +6,8 @@ import { LessonsTab } from '@/features/admin/LessonsTab'
 import { VideosTab } from '@/features/admin/VideosTab'
 
 export default function AdminPage() {
-  return <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-    <h1 className="text-2xl font-semibold">Quản trị</h1>
+  return <div className="page-content mx-auto max-w-6xl space-y-6 px-4">
+    <h1 className="font-heading text-center text-3xl font-bold text-primary sm:text-4xl">Quản trị</h1>
     <Tabs defaultValue="overview">
       <div className="overflow-x-auto"><TabsList>
         <TabsTrigger value="overview">Tổng quan</TabsTrigger>

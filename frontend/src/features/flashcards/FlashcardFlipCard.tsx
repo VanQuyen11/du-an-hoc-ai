@@ -45,7 +45,7 @@ export function FlashcardFlipCard({
             key={isBack ? 'back' : 'front'}
             aria-hidden={flipped !== isBack}
             className={cn(
-              'flex w-full flex-col justify-between rounded-lg border border-border bg-background group-hover:border-primary/60',
+              'flex w-full flex-col justify-between rounded-lg border border-border bg-card shadow-card group-hover:border-accent-foreground',
               compact ? 'min-h-44 p-4' : 'min-h-60 p-6',
             )}
             style={{

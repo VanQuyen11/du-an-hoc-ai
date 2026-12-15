@@ -27,7 +27,7 @@ export function GoalsPanel({ groupId, userId, isOwner, members }: { groupId: str
   const remove = useGroupMutation(deleteGoal)
   return <section className="space-y-4" aria-label="Mục tiêu chung">
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={members.find((member) => member.user_id === userId)?.progress_shared ?? false} disabled={optIn.isPending} onChange={(event) => optIn.mutate(event.target.checked)} />Tôi tự nguyện chia sẻ số bài đã hoàn thành trong nhóm này. Có thể tắt bất cứ lúc nào.</label>
-    {isOwner && <form className="space-y-3 rounded-lg border p-4" onSubmit={(event) => { event.preventDefault(); save.mutate(undefined) }}>
+    {isOwner && <form className="space-y-3 rounded-lg border bg-card p-5 shadow-card" onSubmit={(event) => { event.preventDefault(); save.mutate(undefined) }}>
       <h3 className="font-semibold">Đặt mục tiêu chung</h3>
       <label className="block space-y-2 text-sm">Mục tiêu<Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={300} required /></label>
       <GroupFeedback query={catalog} />
@@ -37,7 +37,7 @@ export function GoalsPanel({ groupId, userId, isOwner, members }: { groupId: str
     </form>}
     <GroupFeedback query={goals} />
     {!goals.isError && goals.data?.length === 0 && <p>Chưa có mục tiêu chung.</p>}
-    {!goals.isError && goals.data?.map((goal) => <article key={goal.id} className="space-y-3 rounded-lg border p-4">
+    {!goals.isError && goals.data?.map((goal) => <article key={goal.id} className="space-y-3 rounded-lg border bg-card p-5 shadow-card">
       <h3 className="font-semibold">{goal.title}</h3><p className="text-sm">Hạn: {goal.due_date} · {goal.module_id ? 'Theo học phần đã chọn' : 'Tất cả bài học'}</p>
       <GroupFeedback query={progress} />
       {!progress.isPending && !progress.isError && <OptInProgress goalId={goal.id} members={members} progress={progress.data ?? []} />}

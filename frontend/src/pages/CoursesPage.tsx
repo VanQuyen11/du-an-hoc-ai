@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/feedback/EmptyState'
+import { CourseArtwork } from '@/components/CourseArtwork'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -116,17 +117,19 @@ export default function CoursesPage() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6"
+      className="page-content mx-auto w-full max-w-6xl space-y-10 px-4 sm:px-6"
     >
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          Thư viện khóa học
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {allCourses.length > 0
-            ? `${allCourses.length} khóa học hiện có trong hệ thống.`
-            : 'Danh sách khóa học được xây dựng trực tiếp từ tài liệu học tập.'}
-        </p>
+      <header className="study-hero">
+        <div className="hero-copy space-y-4">
+          <h1 className="font-heading text-3xl font-bold text-white sm:text-5xl">
+            Thư viện khóa học
+          </h1>
+          <p className="text-sm leading-7 text-white">
+            {allCourses.length > 0
+              ? `${allCourses.length} khóa học hiện có trong hệ thống.`
+              : 'Danh sách khóa học được xây dựng trực tiếp từ tài liệu học tập.'}
+          </p>
+        </div>
       </header>
 
       {allCourses.length === 0 ? (
@@ -137,6 +140,7 @@ export default function CoursesPage() {
         />
       ) : (
         <>
+          <h2 className="text-center font-heading text-3xl font-bold text-primary">Khóa học nổi bật</h2>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative w-full sm:max-w-sm">
               <Search
@@ -224,11 +228,11 @@ export default function CoursesPage() {
             <div
               className={cn(
                 viewMode === 'grid'
-                  ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
-                  : 'flex flex-col gap-3',
+                  ? 'grid gap-7 sm:grid-cols-2 lg:grid-cols-3'
+                  : 'flex flex-col gap-6',
               )}
             >
-              {filteredCourses.map((course) => {
+              {filteredCourses.map((course, index) => {
                 const progress = computeCourseProgress(course, progressMap)
                 const hasStarted =
                   progress.completedLessons > 0 || progress.inProgressLessons > 0
@@ -237,13 +241,14 @@ export default function CoursesPage() {
                   <article
                     key={course.id}
                     className={cn(
-                      'rounded-lg border border-border bg-card transition-colors hover:border-foreground/20',
+                      'course-card rounded-lg border border-border bg-card',
                       viewMode === 'grid'
-                        ? 'flex flex-col justify-between p-5'
-                        : 'flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between',
+                        ? 'flex flex-col justify-between'
+                        : 'flex flex-col gap-4 lg:flex-row lg:items-stretch lg:justify-between',
                     )}
                   >
-                    <div className="min-w-0 flex-1 space-y-2">
+                    <CourseArtwork number={index + 1} compact={viewMode === 'list'} />
+                    <div className="min-w-0 flex-1 space-y-3 px-6 pt-6 pb-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <Badge variant="outline">
                           {getDifficultyLabel(course.level)}
@@ -262,7 +267,7 @@ export default function CoursesPage() {
                         ) : null}
                       </div>
 
-                      <h2 className="text-base font-semibold tracking-tight text-foreground">
+                      <h2 className="font-heading text-xl font-semibold leading-snug text-primary">
                         <Link
                           to={`/courses/${encodeURIComponent(course.slug)}`}
                           className="hover:text-primary"
@@ -280,8 +285,8 @@ export default function CoursesPage() {
 
                     <div
                       className={cn(
-                        'space-y-3',
-                        viewMode === 'grid' ? 'mt-5 pt-4 border-t border-border' : 'w-full sm:w-56 shrink-0',
+                        'space-y-4 px-6 pb-6',
+                        viewMode === 'grid' ? 'mt-5' : 'w-full pt-6 lg:w-64 shrink-0',
                       )}
                     >
                       <div className="space-y-1.5">
@@ -298,14 +303,14 @@ export default function CoursesPage() {
                         />
                       </div>
 
-                      <div className="flex items-center justify-between gap-2">
-                        <Button variant="outline" size="sm" asChild className="flex-1">
+                      <div className="flex flex-col gap-2">
+                        <Button variant="outline" asChild className="w-full">
                           <Link to={`/courses/${encodeURIComponent(course.slug)}`}>
                             Chi tiết
                           </Link>
                         </Button>
                         {progress.nextLesson ? (
-                          <Button size="sm" asChild className="flex-1">
+                          <Button size="sm" asChild className="w-full">
                             <Link to={progress.nextLesson.path}>
                               {hasStarted ? 'Tiếp tục' : 'Bắt đầu'}
                             </Link>

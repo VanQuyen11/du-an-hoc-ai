@@ -14,8 +14,8 @@ export default function SearchPage() {
       return next
     }, { replace: true })
   }
-  return <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
-    <h1 className="text-2xl font-semibold">Tìm kiếm</h1>
+  return <div className="page-content mx-auto max-w-4xl space-y-6 px-4">
+    <h1 className="font-heading text-center text-3xl font-bold text-primary sm:text-4xl">Tìm kiếm</h1>
     <SearchBox initialQuery={params.get('q') ?? ''} initialKinds={kinds}
       onQueryChange={(q) => update('q', q)} onKindsChange={(next) => update('kinds', next.join(','))} />
   </div>

@@ -4,15 +4,15 @@ import { Button } from '@/components/ui/button'
 
 export default function NotFoundPage() {
   return (
-    <div className="flex min-h-[70vh] items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-8 text-center">
-        <div className="mx-auto mb-4 flex size-11 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+    <div className="auth-background flex min-h-dvh items-center justify-center px-4 py-12">
+      <div className="surface-panel w-full max-w-md p-8 text-center sm:p-12">
+        <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-accent text-accent-foreground">
           <FileQuestion className="size-5" aria-hidden="true" />
         </div>
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           404
         </p>
-        <h1 className="mt-1 text-xl font-semibold text-foreground">
+        <h1 className="mt-1 text-xl font-semibold text-primary">
           Không tìm thấy trang
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">

@@ -30,7 +30,7 @@ import { formatMinutes, getDifficultyLabel } from '@/lib/utils'
 
 function CourseDetailSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="page-content mx-auto w-full max-w-5xl space-y-6 px-4 sm:px-6">
       <Skeleton className="h-4 w-32" />
       <div className="space-y-3">
         <Skeleton className="h-8 w-80 max-w-full" />
@@ -59,7 +59,7 @@ export default function CourseDetailPage() {
 
   if (courseQuery.isError || progressQuery.isError) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+      <div className="page-content mx-auto w-full max-w-5xl px-4 sm:px-6">
         <ErrorState
           title="Không thể tải thông tin khóa học"
           description="Đã xảy ra lỗi khi đọc nội dung khóa học."
@@ -76,7 +76,7 @@ export default function CourseDetailPage() {
 
   if (!course) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+      <div className="page-content mx-auto w-full max-w-5xl px-4 sm:px-6">
         <EmptyState
           icon={BookOpen}
           title="Không tìm thấy khóa học"
@@ -105,7 +105,7 @@ export default function CourseDetailPage() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="mx-auto w-full max-w-5xl space-y-8 px-4 py-8 sm:px-6"
+      className="page-content mx-auto w-full max-w-5xl space-y-8 px-4 sm:px-6"
     >
       <div className="space-y-4">
         <Link
@@ -116,7 +116,7 @@ export default function CourseDetailPage() {
           <span>Thư viện khóa học</span>
         </Link>
 
-        <div className="rounded-lg border border-border bg-card p-6">
+        <div className="surface-panel border-t-4 border-t-accent-foreground p-6 sm:p-8">
           <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -138,7 +138,7 @@ export default function CourseDetailPage() {
                 ) : null}
               </div>
 
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              <h1 className="font-heading text-3xl font-bold text-primary sm:text-4xl">
                 {course.title}
               </h1>
 
@@ -179,7 +179,7 @@ export default function CourseDetailPage() {
       </div>
 
       <section aria-label="Nội dung chương trình" className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Nội dung chương trình</h2>
+        <h2 className="text-lg font-semibold text-primary">Nội dung chương trình</h2>
 
         {course.modules.length === 0 ? (
           <EmptyState
@@ -197,7 +197,7 @@ export default function CourseDetailPage() {
               return (
                 <section
                   key={mod.id}
-                  className="overflow-hidden rounded-lg border border-border bg-card"
+                  className="surface-panel overflow-hidden"
                 >
                   <div className="border-b border-border bg-muted/40 px-5 py-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -208,7 +208,7 @@ export default function CourseDetailPage() {
                         {completedInModule}/{mod.lessons.length} bài hoàn thành
                       </span>
                     </div>
-                    <h3 className="mt-1 text-base font-semibold text-foreground">
+                    <h3 className="mt-1 text-base font-semibold text-primary">
                       {mod.title}
                     </h3>
                     {mod.description ? (

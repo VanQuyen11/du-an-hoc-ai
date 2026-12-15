@@ -13,7 +13,7 @@ import type { FlashcardRow } from '@/types/database'
 
 function ReviewPageSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="page-content mx-auto w-full max-w-2xl space-y-6 px-4 sm:px-6">
       <div className="space-y-2">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-4 w-80 max-w-full" />
@@ -48,7 +48,7 @@ export default function ReviewPage() {
 
   if (queueQuery.isError && sessionCards === null) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
+      <div className="page-content mx-auto w-full max-w-2xl px-4 sm:px-6">
         <ErrorState
           title="Không thể tải hàng đợi ôn tập"
           description="Đã xảy ra lỗi khi đọc danh sách flashcard cần ôn tập hôm nay."
@@ -65,10 +65,10 @@ export default function ReviewPage() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8 sm:px-6"
+      className="page-content mx-auto w-full max-w-2xl space-y-6 px-4 sm:px-6"
     >
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+      <header className="page-heading space-y-3">
+        <h1 className="font-heading text-3xl font-bold text-primary sm:text-4xl">
           Ôn tập flashcard hằng ngày
         </h1>
         <p className="text-sm text-muted-foreground">

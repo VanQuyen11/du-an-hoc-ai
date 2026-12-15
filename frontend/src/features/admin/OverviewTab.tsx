@@ -14,7 +14,7 @@ export function OverviewTab() {
     <AdminFeedback query={query} />
     {query.data && <>
       <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {Object.entries(labels).map(([key, label]) => <div className="rounded-lg border bg-card p-4" key={key}>
+        {Object.entries(labels).map(([key, label]) => <div className="rounded-lg border bg-card shadow-card p-4" key={key}>
           <dt className="text-sm text-muted-foreground">{label}</dt>
           <dd className="mt-2 text-2xl font-semibold">{query.data[key as keyof typeof labels].toLocaleString('vi-VN')}</dd>
         </div>)}

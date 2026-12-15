@@ -17,11 +17,11 @@ export default function GroupsPage() {
   const [created, setCreated] = useState<CreatedGroup | null>(null)
   const create = useGroupMutation(() => createGroup({ name, description }), (value) => { setCreated(value); setName(''); setDescription('') })
   const join = useGroupMutation(joinGroup)
-  return <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
-    <h1 className="text-2xl font-semibold">Nhóm học tập</h1>
+  return <div className="page-content mx-auto max-w-5xl space-y-6 px-4">
+    <h1 className="font-heading text-center text-3xl font-bold text-primary sm:text-4xl">Nhóm học tập</h1>
     <p className="text-muted-foreground">Cùng học, đặt câu hỏi và tự nguyện chia sẻ với nhóm của bạn.</p>
     <div className="grid gap-4 md:grid-cols-2">
-      <form className="space-y-3 rounded-lg border p-4" onSubmit={(event) => { event.preventDefault(); create.mutate(undefined) }}>
+      <form className="space-y-3 rounded-lg border bg-card p-5 shadow-card" onSubmit={(event) => { event.preventDefault(); create.mutate(undefined) }}>
         <h2 className="font-semibold">Tạo nhóm</h2>
         <label className="block space-y-2 text-sm">Tên nhóm<Input required value={name} onChange={(event) => setName(event.target.value)} maxLength={100} /></label>
         <label className="block text-sm">Mô tả<textarea className="mt-2 w-full rounded border bg-background p-2" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={3} /></label>
@@ -36,6 +36,6 @@ export default function GroupsPage() {
     </div>}
     <GroupFeedback query={groups} />
     {!groups.isError && groups.data?.length === 0 && <p>Bạn chưa tham gia nhóm nào.</p>}
-    <div className="grid gap-4 sm:grid-cols-2">{!groups.isError && groups.data?.map((group) => <Link key={group.id} to={`/groups/${group.id}`} className="space-y-2 rounded-lg border p-4 hover:bg-muted/50"><h2 className="font-semibold">{group.name}</h2><p className="line-clamp-3 text-sm text-muted-foreground">{group.description || 'Chưa có mô tả.'}</p></Link>)}</div>
+    <div className="grid gap-4 sm:grid-cols-2">{!groups.isError && groups.data?.map((group) => <Link key={group.id} to={`/groups/${group.id}`} className="space-y-2 rounded-lg border bg-card p-5 shadow-card hover:bg-muted/50"><h2 className="font-semibold">{group.name}</h2><p className="line-clamp-3 text-sm text-muted-foreground">{group.description || 'Chưa có mô tả.'}</p></Link>)}</div>
   </div>
 }

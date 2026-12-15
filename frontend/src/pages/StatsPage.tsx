@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 
 function StatsSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="page-content mx-auto w-full max-w-6xl space-y-6 px-4 sm:px-6">
       <div className="space-y-2">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-4 w-96 max-w-full" />
@@ -90,7 +90,7 @@ export default function StatsPage() {
 
   if (coursesQuery.isError || analyticsQuery.isError) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+      <div className="page-content mx-auto w-full max-w-6xl px-4 sm:px-6">
         <ErrorState
           title="Không thể tải dữ liệu thống kê"
           description="Đã xảy ra lỗi khi tổng hợp tiến độ, kết quả quiz và lịch sử ôn tập của bạn."
@@ -108,10 +108,10 @@ export default function StatsPage() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6"
+      className="page-content mx-auto w-full max-w-6xl space-y-8 px-4 sm:px-6"
     >
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+      <header className="page-heading space-y-3">
+        <h1 className="font-heading text-3xl font-bold text-primary sm:text-4xl">
           Thống kê học tập
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -152,7 +152,7 @@ export default function StatsPage() {
             aria-label="Chỉ số học tập chính"
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Chuỗi ngày học liên tiếp</span>
                 <Flame className="size-4 text-warning" aria-hidden="true" />
@@ -168,7 +168,7 @@ export default function StatsPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Bài học đã hoàn thành</span>
                 <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
@@ -184,7 +184,7 @@ export default function StatsPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Điểm quiz trung bình</span>
                 <Award className="size-4 text-primary" aria-hidden="true" />
@@ -201,7 +201,7 @@ export default function StatsPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="rounded-lg border border-border bg-card shadow-card p-5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                 <span>Flashcard đến hạn ôn lại</span>
                 <Layers className="size-4 text-primary" aria-hidden="true" />
@@ -226,11 +226,11 @@ export default function StatsPage() {
 
           <section
             aria-label="Bản đồ nhiệt hoạt động 12 tuần"
-            className="space-y-4 rounded-lg border border-border bg-card p-5"
+            className="space-y-4 rounded-lg border border-border bg-card shadow-card p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 className="text-base font-semibold text-primary">
                   Bản đồ nhiệt hoạt động (12 tuần qua)
                 </h2>
                 <p className="text-xs text-muted-foreground">
@@ -284,10 +284,10 @@ export default function StatsPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <section
               aria-label="Bài học hoàn thành theo ngày"
-              className="space-y-3 rounded-lg border border-border bg-card p-5"
+              className="space-y-3 rounded-lg border border-border bg-card shadow-card p-5"
             >
               <div className="space-y-0.5">
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 className="text-base font-semibold text-primary">
                   Bài học hoàn thành mỗi ngày (30 ngày qua)
                 </h2>
                 <p className="text-xs text-muted-foreground">
@@ -331,10 +331,10 @@ export default function StatsPage() {
 
             <section
               aria-label="Xu hướng điểm quiz"
-              className="space-y-3 rounded-lg border border-border bg-card p-5"
+              className="space-y-3 rounded-lg border border-border bg-card shadow-card p-5"
             >
               <div className="space-y-0.5">
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 className="text-base font-semibold text-primary">
                   Xu hướng điểm quiz
                 </h2>
                 <p className="text-xs text-muted-foreground">
@@ -385,10 +385,10 @@ export default function StatsPage() {
 
             <section
               aria-label="Điểm trung bình theo học phần"
-              className="space-y-3 rounded-lg border border-border bg-card p-5"
+              className="space-y-3 rounded-lg border border-border bg-card shadow-card p-5"
             >
               <div className="space-y-0.5">
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 className="text-base font-semibold text-primary">
                   Điểm trung bình theo học phần
                 </h2>
                 <p className="text-xs text-muted-foreground">
@@ -437,10 +437,10 @@ export default function StatsPage() {
 
             <section
               aria-label="Flashcard đã ôn theo ngày"
-              className="space-y-3 rounded-lg border border-border bg-card p-5"
+              className="space-y-3 rounded-lg border border-border bg-card shadow-card p-5"
             >
               <div className="space-y-0.5">
-                <h2 className="text-base font-semibold text-foreground">
+                <h2 className="text-base font-semibold text-primary">
                   Flashcard đã ôn mỗi ngày (30 ngày qua)
                 </h2>
                 <p className="text-xs text-muted-foreground">

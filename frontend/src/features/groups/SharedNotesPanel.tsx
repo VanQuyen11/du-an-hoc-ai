@@ -22,7 +22,7 @@ export function SharedNotesPanel({ groupId, userId, members }: { groupId: string
     </form>
     <GroupFeedback query={shared} />
     {!shared.isError && shared.data?.length === 0 && <p>Chưa có ghi chú được chia sẻ.</p>}
-    {!shared.isError && shared.data?.map((note) => <article key={note.note_id} className="space-y-2 rounded-lg border p-4">
+    {!shared.isError && shared.data?.map((note) => <article key={note.note_id} className="space-y-2 rounded-lg border bg-card p-5 shadow-card">
       <p className="text-sm font-medium">{members.find((member) => member.user_id === note.user_id)?.display_name || `Thành viên ${note.user_id.slice(0, 8)}`}</p>
       <PostBody body={note.body_md} />
       {note.user_id === userId && <Button variant="outline" size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate(note.note_id)}>Thu hồi chia sẻ</Button>}
