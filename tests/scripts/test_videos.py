@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import sys
+import unicodedata
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 import uuid
@@ -216,8 +217,9 @@ def test_query_building_is_deterministic_and_bilingual():
     assert set(q1) == {"vi", "en"}
     assert not q1["vi"].startswith("1.2")
     assert "Lan truyền ngược" in q1["vi"]
-    assert "Backpropagation" in q1["en"]
-    assert "neural network" in q1["en"].lower() or "backpropagation" in q1["en"].lower()
+    assert "backpropagation" in q1["en"].lower()
+    assert "chain rule" in q1["en"].lower()
+    assert "neural network" in q1["en"].lower()
 
     pure_vi = {
         "title": "Chương 3: Hồi quy tuyến tính cơ bản",
@@ -229,6 +231,52 @@ def test_query_building_is_deterministic_and_bilingual():
     assert "Hồi quy tuyến tính" in q_vi["vi"]
     assert "linear regression" in q_vi["en"].lower()
     assert q_vi["en"].isascii()
+
+
+def test_query_building_handles_real_vietnamese_nfc_and_nfd_without_fragments():
+    lesson_nfc = {
+        "title": "1 Đại số tuyến tính cho học máy",
+        "summary": "Bài học đi từ bảng dữ liệu tới vector, ma trận và ý nghĩa của từng phép tính. Các ví dụ tính tay và NumPy giúp nối kích thước, tích vô hướng, chuẩn, hạng và bộ giải hệ.",
+        "objectives": [
+            "Định nghĩa từng trục và dự đoán shape của phép tính.",
+            "Tính tích vô hướng, nhân ma trận và các chuẩn bằng số nhỏ.",
+            "Giải thích trị riêng, đổi cơ sở và xác định dương ở mức trực giác.",
+        ],
+        "key_takeaways": ["Hàng biểu thị mẫu, cột biểu thị đặc trưng."],
+    }
+    lesson_nfd = {
+        "title": unicodedata.normalize("NFD", lesson_nfc["title"]),
+        "summary": unicodedata.normalize("NFD", lesson_nfc["summary"]),
+        "objectives": [unicodedata.normalize("NFD", o) for o in lesson_nfc["objectives"]],
+        "key_takeaways": [unicodedata.normalize("NFD", k) for k in lesson_nfc["key_takeaways"]],
+    }
+    q_nfc = fv.build_queries(lesson_nfc)
+    q_nfd = fv.build_queries(lesson_nfd)
+    assert q_nfc == q_nfd
+    assert q_nfc["vi"] == unicodedata.normalize("NFC", q_nfc["vi"])
+    assert q_nfc["en"].isascii()
+    assert "Đại số tuyến tính cho học máy" in q_nfc["vi"]
+    assert "linear algebra" in q_nfc["en"].lower()
+    assert "machine learning" in q_nfc["en"].lower()
+    broken_fragments = {"nh", "ngh", "ng", "tr", "tuy", "cho", "gi", "ch", "ph", "bi", "su", "th"}
+    vi_tokens = set(q_nfc["vi"].casefold().split())
+    en_tokens = set(q_nfc["en"].casefold().split())
+    assert not (vi_tokens & broken_fragments - {"cho"})
+    assert not (en_tokens & broken_fragments)
+
+    lesson_prob_nfd = {
+        "title": unicodedata.normalize("NFD", "3 Xác suất và thống kê"),
+        "summary": unicodedata.normalize("NFD", "Dùng bảng đếm để học xác suất có điều kiện và Bayes, rồi nối tới phân phối và cross-entropy."),
+        "objectives": [unicodedata.normalize("NFD", "Phân biệt xác suất rời rạc với mật độ liên tục.")],
+        "key_takeaways": [],
+    }
+    q_prob = fv.build_queries(lesson_prob_nfd)
+    assert q_prob["vi"] == unicodedata.normalize("NFC", q_prob["vi"])
+    assert "Xác suất và thống kê" in q_prob["vi"]
+    assert not (set(q_prob["vi"].casefold().split()) & {"ph", "bi", "su", "th", "ng"})
+    assert not (set(q_prob["en"].casefold().split()) & {"ph", "bi", "su", "th", "ng"})
+    assert "probability" in q_prob["en"].lower()
+    assert "statistics" in q_prob["en"].lower()
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -379,6 +427,137 @@ def test_gemini_judgement_prompt_temperature_and_caching(video_workspace):
     assert first["reason"] == "Tiêu đề và mô tả khớp trực tiếp với Gradient Descent và learning rate."
 
 
+def test_gemini_fallback_on_404_pacing_429_backoff_and_failure_warnings(video_workspace, monkeypatch, capsys):
+    root, _, authored = video_workspace
+    lesson = authored[0]
+    secret = "GEMINI_SECRET_DO_NOT_LOG_777"
+    seen_models = []
+    sleeps = []
+    monkeypatch.setattr(fv.time, "sleep", sleeps.append)
+    clock = {"now": 100.0}
+    monkeypatch.setattr(fv.time, "monotonic", lambda: clock["now"])
+
+    state = {"attempts": 0}
+
+    def fake_urlopen(request, timeout=30):
+        state["attempts"] += 1
+        url = request.full_url
+        if "gemini-2.5-flash:" in url:
+            seen_models.append("gemini-2.5-flash")
+            err = json.dumps({"error": {"code": 404, "status": "NOT_FOUND", "message": f"Model retired {secret}"}}).encode("utf-8")
+            raise HTTPError(url, 404, "Not Found", {}, BytesIO(err))
+        seen_models.append("fallback")
+        if state["attempts"] == 2:
+            raise HTTPError(url, 429, "Too Many Requests", {"Retry-After": "7"}, BytesIO(b"{}"))
+        payload = {
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "thinking"},
+                        {"text": "```json\n" + json.dumps({
+                            "semantic_relevance": 0.88,
+                            "topic_coverage": 0.80,
+                            "teaching_quality_hint": 0.85,
+                            "reason_vi": "Tiêu đề và mô tả dạy trực tiếp Gradient Descent.",
+                        }) + "\n```"},
+                    ]
+                }
+            }]
+        }
+        return BytesIO(json.dumps(payload).encode("utf-8"))
+
+    monkeypatch.setattr(fv, "urlopen", fake_urlopen)
+    judge = fv.GeminiJudge(
+        api_key=secret,
+        cache_dir=root / "data/videos/cache",
+        min_interval_seconds=6.0,
+    )
+    first = judge.judge(lesson, fv.extract_video_metadata(make_video_item("vidGemFB001")))
+    assert first is not None
+    assert first["semantic_relevance"] == 0.88
+    assert judge.active_model == "gemini-3.5-flash-lite"
+    assert judge.failures == 0
+    assert 7.0 in sleeps
+
+    clock["now"] = 102.0
+    second = judge.judge(lesson, fv.extract_video_metadata(make_video_item("vidGemFB002")))
+    assert second is not None
+    assert any(abs(s - 4.0) < 0.01 for s in sleeps)
+
+    def broken_urlopen(request, timeout=30):
+        raise HTTPError(request.full_url, 400, f"Bad key {secret}", {}, BytesIO(secret.encode("utf-8")))
+
+    monkeypatch.setattr(fv, "urlopen", broken_urlopen)
+    failed = judge.judge(lesson, fv.extract_video_metadata(make_video_item("vidGemFail1")))
+    assert failed is None
+    assert judge.failures == 1
+    captured = capsys.readouterr()
+    assert "Warning:" in captured.err
+    assert "vidGemFail1" in captured.err
+    assert secret not in captured.err
+    assert secret not in captured.out
+
+
+def test_off_topic_videos_rejected_below_threshold_when_gemini_judges_low(video_workspace):
+    root, _, _ = video_workspace
+    details = {
+        "vidOffNN001": make_video_item(
+            "vidOffNN001",
+            title="Tất tần tật về Neural Network trong 12 phút",
+            description="Giải thích mạng nơ-ron sâu cho người mới.\n00:00 Giới thiệu\n04:00 Kiến trúc",
+            channel="AI Vietnam",
+            language="vi",
+        ),
+        "vidOffVDB02": make_video_item(
+            "vidOffVDB02",
+            title="Vector Database trong 6 phút",
+            description="Cơ sở dữ liệu vector cho hệ thống tìm kiếm.\n00:00 Intro",
+            channel="AI Vietnam",
+            language="vi",
+        ),
+    }
+
+    def fake_requester(url, method="GET", headers=None, payload=None, **_kwargs):
+        parsed = urlparse(url)
+        params = parse_qs(parsed.query)
+        if parsed.path.endswith("/search"):
+            return make_search_response(["vidOffNN001", "vidOffVDB02"])
+        if parsed.path.endswith("/videos"):
+            ids = params["id"][0].split(",")
+            return {"items": [details[vid] for vid in ids if vid in details]}
+        if "generativelanguage.googleapis.com" in parsed.netloc:
+            return {
+                "candidates": [{
+                    "content": {
+                        "parts": [{
+                            "text": json.dumps({
+                                "semantic_relevance": 0.2,
+                                "topic_coverage": 0.1,
+                                "teaching_quality_hint": 0.85,
+                                "reason_vi": "Video nói về chủ đề khác, không dạy trực tiếp nội dung bài học.",
+                            })
+                        }]
+                    }
+                }]
+            }
+        raise AssertionError(url)
+
+    catalog = fv.find_videos(
+        root=root,
+        module_number=1,
+        lesson_slugs="gradient-descent",
+        use_gemini=True,
+        gemini_min_interval=0,
+        requester=fake_requester,
+        env={"YOUTUBE_API_KEY": "YT_OFF_KEY", "GEMINI_API_KEY": "GEM_OFF_KEY"},
+    )
+    entry = catalog["lessons"][0]
+    assert entry["missing_video"] is True
+    assert entry["videos"] == []
+    assert catalog["gemini_calls_used"] == 2
+    assert catalog["gemini_failures"] == 0
+
+
 def test_primary_supplementary_selection_and_missing_video_case(video_workspace):
     root, _, _ = video_workspace
     details = {
@@ -486,7 +665,7 @@ def test_quota_max_search_calls_stop_and_resume_from_cache(video_workspace):
         params = parse_qs(parsed.query)
         if parsed.path.endswith("/search"):
             search_calls.append((params["relevanceLanguage"][0], params["q"][0]))
-            if "gradient" in params["q"][0].lower():
+            if "descent" in params["q"][0].lower():
                 return make_search_response(["vidResume01"])
             return make_search_response(["vidResume02"])
         if parsed.path.endswith("/videos"):
