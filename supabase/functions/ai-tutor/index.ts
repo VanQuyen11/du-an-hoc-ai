@@ -17,7 +17,7 @@ const generationRetryDelayMs = 500;
 class GeminiError extends Error {
   status: number;
   constructor(status: number) {
-    super(status === 429 ? "quota_exceeded" : "ai_unavailable");
+    super(status === 429 ? "provider_quota" : "ai_unavailable");
     this.status = status;
   }
 }
@@ -175,16 +175,22 @@ export async function handler(request: Request): Promise<Response> {
     if (typeof lease.request_id !== "string" || !uuid.test(lease.request_id)) throw new Error("ai_unavailable");
     requestId = lease.request_id;
     remaining = lease.remaining;
-    const embedded = await gemini(models.embedding, "embedContent", {
-      model: `models/${models.embedding}`, content: { parts: [{ text: input.question }] },
-      taskType: "RETRIEVAL_QUERY", outputDimensionality: 768,
-    });
-    inputTokens += tokenCount(embedded.usageMetadata?.promptTokenCount);
-    const vector = embedded.embedding?.values;
-    if (!Array.isArray(vector) || vector.length !== 768 || !vector.every((n: unknown) => typeof n === "number" && Number.isFinite(n)) ||
-      !vector.some((n: number) => n !== 0)) throw new Error("ai_unavailable");
+    let embedding: string | null = null;
+    try {
+      const embedded = await gemini(models.embedding, "embedContent", {
+        model: `models/${models.embedding}`, content: { parts: [{ text: input.question }] },
+        taskType: "RETRIEVAL_QUERY", outputDimensionality: 768,
+      });
+      inputTokens += tokenCount(embedded?.usageMetadata?.promptTokenCount);
+      const vector = embedded?.embedding?.values;
+      if (Array.isArray(vector) && vector.length === 768 && vector.every((n: unknown) => typeof n === "number" && Number.isFinite(n)) &&
+        vector.some((n: number) => n !== 0)) embedding = JSON.stringify(vector);
+    } catch (error) {
+      if (!(error instanceof GeminiError && (error.status === 429 || error.status >= 500 && error.status <= 599)) &&
+        !(error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))) throw error;
+    }
     const retrieved = await rpc("retrieve_lesson_chunks", { p_lesson_id: input.lesson_id, p_query: input.question,
-      p_embedding: JSON.stringify(vector), p_limit: 6 }, true);
+      p_embedding: embedding, p_limit: 6 }, true);
     if (!retrieved.ok) throw new Error("ai_unavailable");
     const context = buildContext(await retrieved.json());
     let weakAreas: object[] = [];
@@ -230,8 +236,8 @@ Trả JSON với theo_tai_lieu (chuỗi Markdown), kien_thuc_bo_sung (chuỗi Ma
     requestId = null;
     return response(200, { content, citations, remaining });
   } catch (error) {
-    const code = error instanceof Error && error.message === "quota_exceeded" ? "quota_exceeded" : "ai_unavailable";
-    return response(code === "quota_exceeded" ? 429 : 503, { error: code, ...(remaining !== undefined ? { remaining } : {}) });
+    const code = error instanceof GeminiError && error.status === 429 ? "provider_quota" : "ai_unavailable";
+    return response(503, { error: code, ...(remaining !== undefined ? { remaining } : {}) });
   } finally {
     if (requestId) {
       try {

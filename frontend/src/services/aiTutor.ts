@@ -40,7 +40,8 @@ export class TutorError extends Error {
 
 export function tutorErrorText(code: string): string {
   switch (code) {
-    case 'quota_exceeded': return 'Đã hết lượt hỏi hoặc Gemini đã chạm hạn mức. Hãy thử lại sau hoặc vào ngày mai.'
+    case 'quota_exceeded': return 'Đã hết lượt hỏi hôm nay. Hãy quay lại vào ngày mai.'
+    case 'provider_quota': return 'Gia sư AI đã hết hạn mức miễn phí hôm nay, vui lòng thử lại sau.'
     case 'concurrency_exceeded': return 'Bạn đang có một câu hỏi được xử lý. Vui lòng chờ câu trả lời.'
     case 'forbidden': return 'Tài khoản chưa được phép dùng gia sư AI.'
     case 'unauthorized': return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'

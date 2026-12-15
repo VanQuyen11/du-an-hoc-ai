@@ -36,6 +36,14 @@ describe('tutor service validation', () => {
     invoke.mockResolvedValue({ data: null, error: { context: new Response(JSON.stringify({ error: 'quota_exceeded', remaining: 0 }), { status: 429 }) } })
     await expect(askTutor(input)).rejects.toMatchObject({ code: 'quota_exceeded', remaining: 0 })
   })
+  it('distinguishes provider quota from learner quota in Vietnamese', async () => {
+    invoke.mockResolvedValue({ data: null, error: { context: new Response(JSON.stringify({ error: 'provider_quota', remaining: 19 }), { status: 503 }) } })
+    await expect(askTutor(input)).rejects.toMatchObject({ code: 'provider_quota', remaining: 19,
+      message: 'Gia sư AI đã hết hạn mức miễn phí hôm nay, vui lòng thử lại sau.' })
+    invoke.mockResolvedValue({ data: null, error: { context: new Response(JSON.stringify({ error: 'quota_exceeded', remaining: 0 }), { status: 429 }) } })
+    await expect(askTutor(input)).rejects.toMatchObject({ code: 'quota_exceeded', remaining: 0,
+      message: 'Đã hết lượt hỏi hôm nay. Hãy quay lại vào ngày mai.' })
+  })
   it('handles unavailable and malformed responses without exposing server details', async () => {
     invoke.mockResolvedValue({ data: null, error: { message: 'secret server stack' } })
     await expect(askTutor(input)).rejects.toMatchObject({ code: 'ai_unavailable' })

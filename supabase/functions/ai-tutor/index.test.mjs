@@ -101,6 +101,7 @@ test("success uses caller RLS for retrieval, fixed models and records tokens", a
   assert.ok(!embed.url.includes("placeholder"));
   const retrieval = calls.find((call) => call.url.endsWith("retrieve_lesson_chunks"));
   assert.equal(retrieval.options.headers.Authorization, "Bearer caller-jwt");
+  assert.deepEqual(JSON.parse(retrieval.body.p_embedding), Array(768).fill(0.1));
   const generation = calls.find((call) => call.url.includes(":generateContent"));
   assert.ok(generation.url.endsWith("/gemini-3.5-flash:generateContent"));
   assert.equal(generation.body.generationConfig.maxOutputTokens, 1024);
@@ -138,17 +139,67 @@ test("empty retrieval always reports insufficient material", async () => {
   assert.ok(body.content.includes("chưa đủ"));
   assert.deepEqual(body.citations, []);
 });
-for (const stage of ["embed", "generate"]) {
-  test(`Gemini 429 at ${stage} maps to quota_exceeded and releases the lease without fallback`, async () => {
-    overrides[stage] = () => reply({ error: { status: "RESOURCE_EXHAUSTED" } }, 429);
+for (const status of [429, 500, 502, 503, 504]) {
+  test(`embedding HTTP ${status} uses lexical retrieval and completes the reservation`, async () => {
+    overrides.embed = () => reply({ error: { status: "RESOURCE_EXHAUSTED" } }, status);
     const result = await handler(request());
-    assert.equal(result.status, 429);
-    assert.equal((await result.json()).error, "quota_exceeded");
+    assert.equal(result.status, 200);
+    const body = await result.json();
+    assert.equal(body.remaining, 19);
+    assert.equal(body.citations[0].document_title, chunk.sources[0].title);
+    const retrieval = calls.find((call) => call.url.endsWith("retrieve_lesson_chunks"));
+    assert.equal(retrieval.body.p_embedding, null);
+    assert.equal(retrieval.options.headers.Authorization, "Bearer caller-jwt");
+    const generation = calls.find((call) => call.url.includes(":generateContent"));
+    assert.equal(JSON.parse(generation.body.contents[0].parts[0].text).retrieved_data[0].text, chunk.text);
     assert.ok(calls.at(-1).url.endsWith("finish_ai_request"));
-    assert.equal(calls.at(-1).body.p_answer, undefined);
-    assert.equal(calls.filter((call) => call.url.includes(stage === "embed" ? ":embedContent" : ":generateContent")).length, 1);
+    assert.equal(calls.at(-1).body.p_answer, body.content);
+    assert.equal(calls.at(-1).body.p_input_tokens, 123);
+    assert.equal(calls.filter((call) => call.url.includes(":embedContent")).length, 1);
+    assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 1);
   });
 }
+
+for (const name of ["TimeoutError", "AbortError"]) {
+  test(`embedding ${name} continues with a null vector`, async () => {
+    overrides.embed = () => { throw new DOMException("Embedding timed out", name); };
+    assert.equal((await handler(request())).status, 200);
+    assert.equal(calls.find((call) => call.url.endsWith("retrieve_lesson_chunks")).body.p_embedding, null);
+  });
+}
+
+for (const values of [undefined, [], Array(767).fill(0.1), Array(769).fill(0.1), Array(768).fill(0),
+  Array(768).fill("0.1"), [null, ...Array(767).fill(0.1)]]) {
+  test(`invalid embedding vector ${values?.length ?? "missing"}/${typeof values?.[0]} uses lexical retrieval`, async () => {
+    overrides.embed = () => reply({ embedding: { values }, usageMetadata: { promptTokenCount: 7 } });
+    assert.equal((await handler(request())).status, 200);
+    assert.equal(calls.find((call) => call.url.endsWith("retrieve_lesson_chunks")).body.p_embedding, null);
+    assert.equal(calls.at(-1).body.p_input_tokens, 130);
+  });
+}
+
+test("generation quota after lexical fallback returns provider_quota and releases the reservation", async () => {
+  overrides.embed = () => reply({}, 429);
+  overrides.generate = () => reply({}, 429);
+  const result = await handler(request());
+  assert.equal(result.status, 503);
+  assert.deepEqual(await result.json(), { error: "provider_quota", remaining: 19 });
+  assert.equal(calls.at(-1).body.p_request_id, requestId);
+  assert.equal(calls.at(-1).body.p_answer, undefined);
+  assert.equal(calls.filter((call) => call.url.endsWith("finish_ai_request")).length, 1);
+  assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 1);
+});
+
+test("failed lexical retrieval releases the reservation without generation", async () => {
+  overrides.embed = () => reply({}, 429);
+  overrides.retrieve_lesson_chunks = () => reply({}, 500);
+  const result = await handler(request());
+  assert.equal(result.status, 503);
+  assert.equal((await result.json()).error, "ai_unavailable");
+  assert.equal(calls.at(-1).body.p_request_id, requestId);
+  assert.equal(calls.at(-1).body.p_answer, undefined);
+  assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 0);
+});
 test("overloaded primary retries once after backoff and succeeds without fallback", async () => {
   let attempts = 0;
   let firstAttemptAt;
@@ -204,8 +255,8 @@ for (const status of [400, 401, 403, 404, 429, 500, 502, 504]) {
   test(`generation HTTP ${status} never retries or falls back`, async () => {
     overrides.generate = () => reply({ error: { message: "overloaded" } }, status);
     const result = await handler(request());
-    assert.equal(result.status, status === 429 ? 429 : 503);
-    assert.equal((await result.json()).error, status === 429 ? "quota_exceeded" : "ai_unavailable");
+    assert.equal(result.status, 503);
+    assert.equal((await result.json()).error, status === 429 ? "provider_quota" : "ai_unavailable");
     assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 1);
     assert.ok(calls.at(-1).url.endsWith("finish_ai_request"));
     assert.equal(calls.at(-1).body.p_answer, undefined);
@@ -217,7 +268,8 @@ for (const status of [400, 429]) {
     let attempts = 0;
     overrides.generate = () => reply({}, ++attempts === 1 ? 503 : status);
     const result = await handler(request());
-    assert.equal((await result.json()).error, status === 429 ? "quota_exceeded" : "ai_unavailable");
+    assert.equal(result.status, 503);
+    assert.equal((await result.json()).error, status === 429 ? "provider_quota" : "ai_unavailable");
     const generation = calls.filter((call) => call.url.includes(":generateContent"));
     assert.equal(generation.length, 2);
     assert.ok(generation.every((call) => call.url.endsWith("/gemini-3.5-flash:generateContent")));
@@ -226,20 +278,27 @@ for (const status of [400, 429]) {
     let attempts = 0;
     overrides.generate = () => reply({}, ++attempts <= 2 ? 503 : status);
     const result = await handler(request());
-    assert.equal((await result.json()).error, status === 429 ? "quota_exceeded" : "ai_unavailable");
+    assert.equal(result.status, 503);
+    assert.equal((await result.json()).error, status === 429 ? "provider_quota" : "ai_unavailable");
     assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 3);
     assert.ok(calls.at(-1).url.endsWith("finish_ai_request"));
     assert.equal(calls.at(-1).body.p_answer, undefined);
   });
 }
 
-test("embedding overload never retries or invokes a generation model", async () => {
-  overrides.embed = () => reply({}, 503);
-  const result = await handler(request());
-  assert.equal((await result.json()).error, "ai_unavailable");
-  assert.equal(calls.filter((call) => call.url.includes(":embedContent")).length, 1);
-  assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 0);
-});
+for (const fail of [() => reply({}, 400), () => reply({}, 401), () => reply({}, 403),
+  () => { throw new TypeError("Network unavailable"); }]) {
+  test("other embedding failures stop and release the reservation", async () => {
+    overrides.embed = fail;
+    const result = await handler(request());
+    assert.equal(result.status, 503);
+    assert.equal((await result.json()).error, "ai_unavailable");
+    assert.equal(calls.filter((call) => call.url.includes(":embedContent")).length, 1);
+    assert.equal(calls.filter((call) => call.url.includes(":generateContent")).length, 0);
+    assert.ok(calls.at(-1).url.endsWith("finish_ai_request"));
+    assert.equal(calls.at(-1).body.p_answer, undefined);
+  });
+}
 
 test("network failures and invalid structured responses never retry or fall back", async () => {
   for (const fail of [() => { throw new TypeError("Network unavailable"); },

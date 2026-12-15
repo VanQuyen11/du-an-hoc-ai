@@ -44,7 +44,7 @@ describe('tutor panel', () => {
     expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled()
     expect(api.ask).not.toHaveBeenCalled()
   })
-  it.each(['quota_exceeded', 'ai_unavailable', 'concurrency_exceeded'])('keeps the lesson tool usable after %s', async (code) => {
+  it.each(['quota_exceeded', 'provider_quota', 'ai_unavailable', 'concurrency_exceeded'])('keeps the lesson tool usable after %s', async (code) => {
     api.ask.mockRejectedValue(new TutorError(code))
     show()
     await screen.findByText(/Còn 19\/20/)
