@@ -207,4 +207,5 @@ end;
 $$;
 
 reset role;
+\ir round2.sql
 rollback;

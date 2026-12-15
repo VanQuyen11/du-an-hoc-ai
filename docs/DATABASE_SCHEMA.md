@@ -1,6 +1,6 @@
 # Cơ sở dữ liệu và phân quyền
 
-Trạng thái vòng 1: chỉ tạo migration/config/Edge Function và bộ kiểm tra SQL; **chưa áp dụng migration**, chưa tạo Supabase project, chưa liên hệ dịch vụ cloud. Máy chưa có Supabase CLI, PostgreSQL/psql hoặc Deno. Không có thông tin xác thực. Không thể khẳng định RLS đã chạy thành công trên database trước khi chạy bộ SQL thực tế.
+Trạng thái vòng 2: đã viết migration 0004, RPC quiz/SM-2, kiểm tra SQL, pilot nội dung 30 bài và sync mặc định dry-run. **Chưa áp dụng migration**, chưa tạo Supabase project, chưa liên hệ dịch vụ cloud. Máy chưa có Supabase CLI, PostgreSQL/psql hoặc Deno; không có credentials. Bộ SQL chưa được thực thi nên không khẳng định RLS/RPC đã qua kiểm tra tích hợp database. Python chạy bằng `.venv/Scripts/python.exe`; bộ scripts và 14 kiểm tra Node handler đã chạy thành công; kết quả kiểm tra mới nhất ghi trong báo cáo bàn giao.
 
 ## Cấu trúc theo hợp đồng chung
 
@@ -16,10 +16,18 @@ Trạng thái vòng 1: chỉ tạo migration/config/Edge Function và bộ kiể
 | lesson_videos | PK(lesson_id, video_id); FK lessons/videos CASCADE | role primary/supplementary, score, reason; tối đa một primary/bài |
 | learning_progress | PK(user_id, lesson_id); FK auth.users/lessons CASCADE | status not_started/in_progress/completed, last_video_seconds, updated_at |
 | invitations | id UUID, code_hash unique; created_by/used_by → auth.users | expires_at, revoked_at, used_at; SHA-256 64 ký tự hex, used_by cần used_at |
+| quizzes | id UUID, lesson_id NOT NULL → lessons CASCADE | title NOT NULL, kind practice/chapter_test mặc định practice, position |
+| questions | id UUID, quiz_id → quizzes CASCADE; source_document_id → documents | type single/multiple/true_false, prompt NOT NULL, explanation, difficulty, page_start/page_end, position |
+| question_options | id UUID, question_id → questions CASCADE | label NOT NULL, is_correct boolean NOT NULL, position |
+| quiz_attempts | id UUID, user_id → auth.users CASCADE, quiz_id → quizzes | correct ≥ 0, total > 0, correct ≤ total, score 0–100, submitted_at mặc định now() |
+| quiz_answers | PK(attempt_id, question_id); attempt_id → quiz_attempts CASCADE; question_id → questions | selected_option_ids UUID[] NOT NULL, is_correct boolean NOT NULL |
+| flashcards | id UUID, lesson_id → lessons CASCADE; owner_id nullable → auth.users CASCADE; source_document_id nullable → documents | front/back NOT NULL; owner_id NULL là thẻ chung; citation nullable, created_at |
+| flashcard_reviews | PK(user_id, flashcard_id); user_id → auth.users CASCADE; flashcard_id → flashcards CASCADE | ease ≥ 1,3 mặc định 2,5; interval_days/repetitions ≥ 0 mặc định 0; due_at NOT NULL mặc định now(); last_rating, reviewed_at |
+| notes | id UUID, user_id → auth.users CASCADE, lesson_id → lessons CASCADE | video_seconds nullable ≥ 0; body_md NOT NULL mặc định rỗng; created_at, updated_at |
 
 Không có bảng chapters. Thời lượng, timestamp video, dung lượng và vị trí không âm. page_count dương khi có giá trị; DOCX có thể null. Những trường chưa có bằng chứng để trích xuất để null/chuỗi rỗng/mảng rỗng theo kiểu dữ liệu. Đầu ra `data/processed/courses.json` có mảng theo bảng, UUID ổn định; timestamp mặc định DB cấp khi import. Chưa nhập dữ liệu hoặc upload tài liệu.
 
-Index hỗ trợ thứ tự course/module/lesson, FK truy ngược từ source/video/progress và người tạo/người dùng invitation. updated_at tự cập nhật trên courses và learning_progress, là hai bảng có trường này theo hợp đồng. Trigger sau insert auth.users tạo profiles với role student, bỏ qua role trong user_metadata. Trigger nguồn dùng khóa SHARE trên tài liệu khi kiểm tra page range; trigger tài liệu không cho giảm/xóa page_count nếu làm sai citation hiện có.
+Index hỗ trợ thứ tự course/module/lesson/quiz/question/option, FK truy ngược, attempts theo user và submitted_at, reviews theo user và due_at, notes theo user/lesson và cards theo owner/lesson. updated_at tự cập nhật trên courses, learning_progress và notes. Trigger sau insert auth.users tạo profiles với role student, bỏ qua role trong user_metadata. Citation question/flashcard phải hoặc NULL cả document/start/end, hoặc đủ ba trường với 1 ≤ start ≤ end ≤ page_count đã biết. Trigger dùng khóa SHARE khi kiểm tra trang; không cho đổi page_count làm hỏng citation bài, câu hỏi hoặc thẻ hiện có.
 
 ## RLS và quyền SQL
 
@@ -31,6 +39,13 @@ Mọi bảng public trên đều bật RLS. Hàm is_admin() SECURITY DEFINER có
 | Profile | Không | Đọc profile mình, cập nhật display_name của mình | Đọc profiles, cập nhật display_name của mình |
 | learning_progress | Không | Chỉ hàng của chính mình, cả đọc/ghi/xóa | Chỉ hàng của chính mình |
 | invitations | Không | Không | Đọc, tạo mã mới với created_by=self, thu hồi bằng revoked_at |
+| quizzes | Không | Đọc | Đọc/ghi |
+| questions | Không | Đọc mọi cột trừ explanation | Cùng quyền đọc, được INSERT/UPDATE/DELETE qua RLS admin |
+| question_options | Không | Chỉ SELECT id, question_id, label, position | Cùng quyền đọc, được INSERT/UPDATE/DELETE qua RLS admin |
+| quiz_attempts / quiz_answers | Không | Chỉ đọc attempt của mình và answers thuộc attempt đó | Cùng quy tắc owner; không đọc hoạt động sinh viên khác |
+| flashcards | Không | Đọc thẻ chung/thẻ mình; tạo/sửa/xóa thẻ cá nhân mình | Thêm quyền quản lý thẻ chung; không đọc thẻ riêng người khác |
+| flashcard_reviews | Không | Chỉ đọc review mình; ghi qua RPC | Cùng quy tắc owner/RPC |
+| notes | Không | Chỉ hàng mình, mọi thao tác | Cùng quy tắc owner |
 
 Authenticated chỉ được UPDATE cột display_name trên profiles. Trigger protect_profile_role còn chặn đổi role dù sau này có cấp quyền cột rộng hơn. Mọi đổi role chỉ qua service_role hoặc tài khoản quản trị DB postgres/supabase_admin; admin đăng nhập không tự đổi role hay thăng quyền người khác qua API. Cấp admin đầu tiên cần thao tác DB tin cậy sau khi tạo tài khoản, không lấy role từ client.
 
@@ -38,9 +53,41 @@ Mã mời chỉ lưu SHA-256 của mã ngẫu nhiên đủ entropy, không lưu 
 
 ## Storage riêng tư
 
-Quyết định của chủ sở hữu: không upload tài liệu gốc lên cloud hoặc phục vụ cho người dùng, ngoại trừ tài liệu được đánh dấu rõ `shareable=true` trong public.documents. Nội dung chia sẻ mặc định chỉ gồm bài học dẫn xuất cùng tên tài liệu và số trang tham chiếu. Hiện mọi tài liệu đều shareable=false, nên kế hoạch upload tài liệu gốc là **0 file, 0 byte**.
+Quyết định hiện hành của chủ sở hữu: **không upload tài liệu gốc**, kể cả khi sau này có cờ shareable. Chỉ đồng bộ nội dung giảng dạy mới bằng tiếng Việt cùng document id và trang tham chiếu. Repo GitHub công khai; toàn bộ data/ được Git bỏ qua, bài/quiz/thẻ sinh không được commit. Kế hoạch upload bản gốc là **0 file, 0 byte**; script sync không có API Storage và ép metadata documents.shareable=false.
 
-Bucket documents có public=false, giới hạn cấu hình 50 MiB/file. Migration 202612150003_shareable_documents.sql thay policy documents_private_read: student chỉ SELECT đối tượng khi có hàng public.documents với storage_path khớp chính xác storage.objects.name và shareable=true; admin được đọc mọi đối tượng trong bucket. Anonymous không có policy đọc; chỉ admin INSERT/UPDATE/DELETE. Quyền admin đọc đối tượng hiện có không thay thế yêu cầu duyệt shareable=true trước upload tài liệu gốc. Signed URL phải có thời hạn và chỉ cấp cho người dùng đã đăng nhập có quyền đọc tài liệu tương ứng; không cấp URL tài liệu chưa shareable cho student. Chưa có script upload vòng này. Hạn mức dịch vụ cần kiểm tra trước triển khai; 50 MiB là cấu hình của dự án, không là xác nhận gói cloud.
+Bucket documents có public=false, giới hạn cấu hình 50 MiB/file. Policy của migration 0003 giữ nguyên theo phạm vi được giao: student chỉ SELECT đối tượng có metadata storage_path khớp và shareable=true; admin đọc được đối tượng trong bucket. Policy đó không cấp phép upload theo quyết định nội dung hiện hành. Anonymous không có policy đọc; chỉ admin có policy ghi. Không tạo file hoặc signed URL bằng sync. Hạn mức dịch vụ cần kiểm tra trước triển khai; 50 MiB là cấu hình của dự án, không là xác nhận gói cloud.
+
+## RPC vòng 2 và quyền cột
+
+Migration 0004 thu hồi quyền bảng mặc định trước khi cấp SELECT theo danh sách cột trên questions và question_options. Không cấp SELECT toàn bảng rồi chỉ REVOKE một cột, vì quyền toàn bảng sẽ vẫn cho đọc. `SELECT *` hai bảng này bị từ chối đối với authenticated, kể cả admin đăng nhập. Client phải liệt kê các cột công khai. is_correct và explanation chỉ được đọc qua service role hoặc kết quả submit RPC; không dùng service role trong trình duyệt. Quyền admin INSERT/UPDATE/DELETE vẫn được kiểm soát bằng is_admin() trong RLS.
+
+Ba hàm có SECURITY DEFINER, `set search_path = ''`, dùng auth.uid() và chỉ authenticated có EXECUTE; PUBLIC/anon/service_role không được EXECUTE. Mọi tên bảng đều chỉ rõ schema. quiz_attempts, quiz_answers, flashcard_reviews không có quyền ghi trực tiếp cho authenticated hoặc service_role và không có policy ghi. Các hàm ghi với quyền chủ sở hữu DB; chủ sở hữu DB vẫn có khả năng bảo trì tin cậy. Trigger bảo vệ page_count dùng SECURITY DEFINER để kiểm tra cả citation trên thẻ cá nhân không hiện qua RLS của admin.
+
+`submit_quiz_attempt(p_quiz_id uuid, p_answers jsonb) returns jsonb` kiểm tra mảng input, question thuộc quiz, mỗi question xuất hiện tối đa một lần và mọi option thuộc đúng question. Option lặp được coi như một phần tử tập hợp; thứ tự không ảnh hưởng. Khóa SHARE quiz/questions/options hiện có trong lúc chấm. Từng question của quiz được ghi một quiz_answers, kể cả không trả lời (mảng rỗng và sai); phải chọn đúng toàn bộ tập đáp án, không có điểm một phần. Quiz rỗng hoặc question không có đáp án đúng bị từ chối. Một transaction tạo attempt/answers, tính score=round(100×correct/total,2), và trả attempt_id/correct/total/score/results. Mỗi result gồm question_id, is_correct, correct_option_ids, explanation và source_document_id/page_start/page_end, kể cả câu chưa trả lời. Client chỉ gửi question_id/option_ids; điểm do server tính.
+
+`review_flashcard(p_flashcard_id uuid, p_rating text) returns public.flashcard_reviews` chỉ chấp nhận thẻ chung hoặc thẻ caller sở hữu. INSERT ON CONFLICT và khóa FOR UPDATE theo khóa user/card tuần tự hóa hai review đồng thời, tránh mất cập nhật. Interval được làm tròn gần nhất bằng PostgreSQL round(), tối thiểu 1 ngày; ease mới áp dụng cho các lần sau, tính interval lần này dùng ease cũ. hard/good/easy tăng repetitions một; again đặt về 0. good dùng 1 ngày ở repetitions cũ 0, 6 ngày ở 1, còn lại round(interval×ease). easy lấy interval của good rồi round(×1,3), ease +0,15; hard round(interval×1,2), ease −0,15; again 1 ngày, ease −0,2. Ease không dưới 1,3. due_at=now()+interval_days; reviewed_at và last_rating được cập nhật. Một easy ở lần đầu cho round(1×1,3)=1 ngày theo quy tắc làm tròn này; không dùng lịch 4 ngày của thuật toán khác.
+
+| Chuỗi kiểm tra | repetitions | interval_days | ease |
+| --- | ---: | ---: | ---: |
+| Thẻ mới → again | 0 | 1 | 2,3 |
+| Tiếp hard | 1 | 1 | 2,15 |
+| Thẻ mới khác → good | 1 | 1 | 2,5 |
+| Good lần 2 | 2 | 6 | 2,5 |
+| Good lần 3 | 3 | 15 | 2,5 |
+| Tiếp easy | 4 | 49 | 2,65 |
+| Tiếp hard | 5 | 59 | 2,5 |
+
+`get_review_queue(p_limit int default 20) returns setof public.flashcards` lọc bằng cùng điều kiện đọc; lấy review caller đến hạn trước theo due_at, rồi thẻ chưa review, với created_at/id làm thứ tự ổn định. Thẻ review trong tương lai bị loại. Limit phải 1–1000. Không đọc hoặc ghi lịch review của người khác.
+
+## Authoring, validation và sync
+
+`scripts/author_content.py` đọc bản thảo đã biên tập ở data/authoring/module-01.json, đọc lại các trang nguồn, gắn UUIDv5 và provenance SHA-256, tạo 30 JSON tại data/processed/content/module-01/. Nội dung bản thảo cũng chỉ nằm trong data/. `scripts/content_schema.json` mô tả cấu trúc theo JSON Schema 2020-12; validator không cần thư viện mới, triển khai đúng tập keyword schema này sử dụng ($ref nội bộ, type, enum, const, properties/required/additionalProperties, items/uniqueItems, bounds, pattern và UUID). Nó không phải trình JSON Schema tổng quát cho schema tùy ý. Validator còn kiểm tra identity/sources với courses.json, mọi loại page range, prerequisites sớm hơn trong cùng course, số đáp án đúng, citation cuối mục, bản kê trường trống, trùng ID và chuỗi sao chép dài nhất. Schema cho phép trường sư phạm rỗng khi nguồn không đủ; trường rỗng phải được ghi trong empty_fields. Báo cáo hiện có 150 câu, 150 thẻ, longest_copy=12, failures=0.
+
+`scripts/sync_to_supabase.py` chỉ lập upsert cho 11 bảng nội dung: courses, modules, documents, lessons, lesson_sources, videos, lesson_videos, quizzes, questions, question_options, flashcards chung. Các PK ghép dùng on_conflict tương ứng, UUID giữ từ manifest/authoring. Không đọc/ghi profiles/invitations/learning_progress/quiz_attempts/quiz_answers/flashcard_reviews/notes; truy vấn flashcards từ xa luôn lọc owner_id IS NULL. Collision giữa UUID thẻ chung định import và thẻ cá nhân không ghi đè được thẻ cá nhân. Không xóa hàng; không gửi file. Lesson chưa biên tập chỉ gửi id/module_id/slug/title/position, bỏ trường sư phạm: không gửi raw extraction vòng 1, giữ nguyên nội dung server nếu đã có; hàng mới dùng mặc định DB. Các batch được nhóm theo cùng tập cột để PostgREST chấp nhận các lesson đã/chưa biên tập khác nhau.
+
+Mặc định offline dry-run giả định target trống nếu không có `--existing <snapshot.json>`, nên số insert/update không phải số đo database thật. `--write-snapshot data/...json` xuất trạng thái nội dung dự kiến để kiểm tra lần hai. Chạy thực tế bắt buộc `--apply`, SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY; script đọc trạng thái các bảng nội dung, so sánh rồi POST upsert các hàng thay đổi theo lô 100, không phải transaction nguyên tử xuyên bảng. Riêng thẻ chung INSERT bỏ qua conflict rồi PATCH có điều kiện owner_id IS NULL, tránh ghi đè thẻ cá nhân được tạo cạnh tranh giữa preflight và write; không khớp điều kiện thì dừng. Có thể chạy lại sau lỗi vì khóa ổn định. Không retry tự động POST khi kết quả mạng không rõ; lần chạy sau đọc lại trạng thái rồi lập kế hoạch. Không ghi key ra log. **Chưa chạy --apply**.
+
+Dry-run target trống: courses 1, modules 10, documents 49, lessons 180, lesson_sources 180, videos 0, lesson_videos 0, quizzes 30, questions 150, question_options 420, flashcards 150. Lần hai với projected snapshot: 0 insert, 0 update, 1.170 hàng không đổi. Kết quả là mô phỏng offline, không phải xác nhận import Supabase.
 
 ## Đăng ký qua invitation
 
@@ -62,7 +109,7 @@ Hàm không ghi code/password/key/email vào log. CORS cho phép POST/OPTIONS kh
 
 ## Kiểm tra sau khi có môi trường local
 
-Áp dụng lần lượt 202612150001_initial_schema.sql, 202612150002_invitation_claim.sql và 202612150003_shareable_documents.sql trên Supabase PostgreSQL sạch đã có auth/storage schemas. Chạy `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql` trong môi trường đã cấp quyền. Bộ kiểm tra chạy trong transaction và rollback: metadata không gán admin, A không đọc/sửa progress B, cập nhật progress/name chính mình thành công, student không tự đổi role cả khi được grant cột rộng, anonymous không đọc nội dung, student không sửa nội dung, admin có quyền nội dung nhưng không đọc progress người khác, student không đọc Storage khi tài liệu chưa shareable nhưng đọc được tài liệu shareable, admin đọc được cả hai và có quyền ghi, RPC claim chỉ service_role, mã chỉ claim một lần và không nhận mã hết hạn. Cần thêm kiểm thử cạnh tranh với hai kết nối DB và kiểm thử Storage/HTTP trên Supabase local trước triển khai; bộ SQL một kết nối không chứng minh kiểm thử race thật.
+Áp dụng lần lượt migrations 0001–0004 trên Supabase PostgreSQL sạch đã có auth/storage schemas. Chạy `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql` trong môi trường đã cấp quyền. Bộ kiểm tra chạy trong transaction và rollback: giữ kiểm tra vòng 1 và `\ir round2.sql` kiểm tra cột bí mật bị từ chối, attempt không thể ghi trực tiếp, chấm đúng/sai một phần/bỏ trống, thứ tự/lặp option theo tập hợp, option sai question, JSON null, isolation A/B cho notes/attempts/answers/reviews, note updated_at, CRUD thẻ cá nhân, cấm sửa/tạo thẻ chung, admin quản lý thẻ chung, các bước SM-2 ở bảng trên, ease floor, invalid rating, quyền đọc card, due/never/future queue và anonymous RPC. Cần thêm kiểm thử cạnh tranh với hai kết nối DB và Storage/HTTP trên Supabase trước triển khai; bộ SQL một kết nối không chứng minh kiểm thử race thật.
 
 `node --test --test-isolation=none supabase/functions/invite-user/index.test.mjs` chạy 14 kiểm tra handler TypeScript bằng Node với Deno.env và toàn bộ HTTP được mock. Đã chạy thành công: hash server-side, ánh xạ lỗi, input, claim/finalize, timeout fail-closed và hai request đồng thời với claim giả lập. Đây không thay thế Deno check hoặc kiểm thử PostgreSQL/Auth/Storage thực tế. Chế độ không tạo child process dùng để tương thích sandbox Windows.
 
